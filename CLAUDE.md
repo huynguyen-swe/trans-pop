@@ -56,3 +56,5 @@ Debug-only checks without selecting text: `--selftest-service "<text>"`, `--self
 - Published builds come only from `scripts/make-dmg.sh`, signed with the project's self-signed "TransPop Signing" certificate (pinned by hash in the script; see DESIGN.md → "Release signing"). Never an Apple-issued identity: no Apple ID or team ID in a published build. Never commit the certificate or its `.p12`.
 - Signing for local builds comes from the git-ignored `Config/Signing.local.xcconfig`; never commit a team ID.
 - Add or update unit tests with behavior changes.
+- Always consider performance: main-thread work, calls into other apps, work done on every menu open or keystroke, memory kept around. Measure when in doubt and say what it costs.
+- No hard-coded values or tricks in place of a real fix: no magic sizes or delays tuned until it looks right, no workarounds for a cause that isn't understood, no special cases for one app or one input. If one is unavoidable, tell the user what it is, why, and its cost or risk, in the reply (and in the PR description), so they are aware.
