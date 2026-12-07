@@ -51,12 +51,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.start()
         // Closing the popup, for any reason, stops the work behind it: screen capture, text recognition
         // (Vision stops at once, even while preparing its model) and the translation request.
-        popup.onClose = { [weak self] in self?.currentTask?.cancel() }
+        popup.onClose = { [weak self] in
+            self?.currentTask?.cancel()
+            self?.readText = nil
+        }
         popup.onChooseAction = { [weak self] action in self?.run(action, source: "action menu") }
         popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
         popup.onLeaveLanguageList = { [weak self] in self?.returnToActionMenu() }
         popup.onReplace = { [weak self] text in self?.replaceSelection(with: text) }
         popup.onOpenSettings = { [weak self] in self?.openSettings() }
+        popup.onBack = { [weak self] in self?.showReadText(highlighting: self?.readTextLastAction) }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -196,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let screen = NSScreen.main {
             if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
             popup.replaceEnabled = CommandLine.arguments.contains("--replace")
+            popup.backEnabled = CommandLine.arguments.contains("--back")
             popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
             if let path = Self.argument(after: "--snapshot") {
                 Task { [popup] in
@@ -203,6 +208,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     popup.writeSnapshot(to: URL(fileURLWithPath: path))
                 }
             }
+        }
+        // `--selftest-popup-read-text [--long] [--dark] --snapshot <png>` shows text read from a screen
+        // area with its actions ("Select text in screen area").
+        if CommandLine.arguments.contains("--selftest-popup-read-text"), let screen = NSScreen.main {
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            let text = CommandLine.arguments.contains("--long") ? RewritePopupSamples.longReadText : RewritePopupSamples.shortReadText
+            let model = ActionMenuModel(actions: AppAction.readTextActions,
+                                        translateTitle: Self.translateTitle(for: settings.preferences))
+            popup.show(.readText(text, model), anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            if let path = Self.argument(after: "--snapshot") {
+                Task { [popup] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: path))
+                }
+            }
+        }
+        // `--selftest-read-text-flow` runs the read text actions and Back without a screen area or keys,
+        // and prints what the popup shows after each step.
+        if CommandLine.arguments.contains("--selftest-read-text-flow") {
+            Task { await runReadTextFlowSelfTest() }
         }
         // `--selftest-action-menu [--no-selection | --languages] [--dark] --snapshot <png>` shows the
         // action menu, or its "Translate to…" list.
@@ -335,6 +360,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Runs an action chosen in the action menu or the menu bar menu.
     private func run(_ action: AppAction, source: String) {
+        // Chosen under text read from a screen area: work on that text.
+        if popup.isShowingReadText, let text = readText {
+            run(action, onReadText: text)
+            return
+        }
         // From the action menu, the selection was grabbed before the menu opened; grabbing again
         // would fail, because the menu panel has key focus.
         let selection = popup.isShowingActionMenu ? menuSelection : nil
@@ -365,10 +395,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case .translateArea:
             translateArea(source: source)
-        case .fixGrammarArea:
-            readArea(source: source) { [weak self] text, trace in
-                await self?.rewrite(text, with: .fixGrammar, anchor: nil, trace: trace)
+        case .selectArea:
+            selectArea(source: source)
+        case .copyText:
+            // Only offered under read text; the popup copies it.
+            break
+        }
+    }
+
+    // MARK: - Select text in screen area
+
+    /// The text read by "Select text in screen area", kept while its popup is open so Back can show
+    /// it again without reading the screen again.
+    private var readText: String?
+    /// The action last run on `readText`, highlighted when going back.
+    private var readTextLastAction: AppAction?
+
+    /// Draw an area, read it, and show the text with the actions to run on it.
+    private func selectArea(source: String) {
+        log.info("Select text in screen area triggered from \(source)")
+        readArea(source: source) { [weak self] text, trace in
+            guard let self else { return }
+            trace.add("→ read text shown")
+            self.readText = text
+            self.readTextLastAction = nil
+            self.showReadText(highlighting: nil)
+        }
+    }
+
+    /// Shows the read text with its actions (after reading, and for Back); stops a request still running.
+    private func showReadText(highlighting action: AppAction?) {
+        guard let text = readText else { return }
+        currentTask?.cancel()
+        popup.backEnabled = false
+        var model = ActionMenuModel(actions: AppAction.readTextActions,
+                                    translateTitle: Self.translateTitle(for: settings.preferences))
+        if let action { model.highlight(action) }
+        popup.update(.readText(text, model))
+    }
+
+    /// Runs an action chosen under the read text; its result offers Back (no Replace: a screen area
+    /// has no text field to write into).
+    private func run(_ action: AppAction, onReadText text: String) {
+        readTextLastAction = action
+        switch action {
+        case .translateSelection:
+            translateReadText(text, preferences: settings.preferences)
+        case .translateTo:
+            popup.update(.languageList(LanguageChooser(recents: recentLanguages.languages)))
+        case .fixGrammar, .polish:
+            currentTask?.cancel()
+            popup.backEnabled = true
+            currentTask = Task { [weak self] in
+                let trace = RequestTrace(prefix: "read text")
+                defer { trace.flush() }
+                await self?.rewrite(text, with: action, anchor: nil, trace: trace)
+                if Task.isCancelled { trace.discard() }
             }
+        case .translateArea, .selectArea, .copyText:
+            break
+        }
+    }
+
+    private func translateReadText(_ text: String, preferences: TranslationPreferences) {
+        currentTask?.cancel()
+        popup.backEnabled = true
+        popup.update(.loading)
+        currentTask = Task { [weak self] in
+            let trace = RequestTrace(prefix: "read text")
+            defer { trace.flush() }
+            await self?.translate(text, preferences: preferences, trace: trace)
+            if Task.isCancelled { trace.discard() }
         }
     }
 
@@ -381,6 +478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// "Translate to…": translates the menu's selection into the picked language, from whatever
     /// language it is in, and remembers the pick.
     private func translateMenuSelection(into language: Language) {
+        if let text = readText {
+            recentLanguages.add(language)
+            translateReadText(text, preferences: settings.preferences.into(language))
+            return
+        }
         guard let selection = menuSelection else { return }
         menuSelection = nil
         recentLanguages.add(language)
@@ -390,8 +492,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Esc in "Translate to…": back to the menu, with "Translate to…" highlighted.
+    /// Esc in "Translate to…": back to the menu (or the read text), with "Translate to…" highlighted.
     private func returnToActionMenu() {
+        if readText != nil {
+            showReadText(highlighting: .translateTo)
+            return
+        }
         guard let selection = menuSelection else { popup.close(); return }
         var model = ActionMenuModel(hasSelection: true, translateTitle: Self.translateTitle(for: settings.preferences))
         model.highlight(.translateTo)
@@ -678,6 +784,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Shows the working state (at `anchor`, or in the open popup when nil), runs the feature and
     /// shows its result.
     private func rewrite(_ text: String, with action: AppAction, anchor: PopupAnchor?, trace: RequestTrace) async {
+        // Back (or another action) may have cancelled this before it started; don't show "working".
+        guard !Task.isCancelled else { return }
         let working: PopupState = .working(action == .polish ? "Polishing…" : "Checking grammar…")
         if let anchor { popup.show(working, anchor: anchor) } else { popup.update(working) }
         let clock = ContinuousClock()
@@ -736,6 +844,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
+    private func runReadTextFlowSelfTest() async {
+        guard let screen = NSScreen.main else { return }
+        func describe() -> String {
+            switch popup.debugState {
+            case .readText(_, let model)?: "read text, highlighted \(model.highlightedAction.map { "\($0)" } ?? "none")"
+            case .result(let translation)?: "translation: \(translation.text)"
+            case .rewrite(let presentation)?: "rewrite: \(presentation.output) (\(presentation.changeCountLabel))"
+            case .languageList?: "language list"
+            case let state?: "\(state)"
+            case nil: "closed"
+            }
+        }
+        var snapshotIndex = 0
+        func step(_ name: String, wait: Duration = .seconds(4)) async {
+            try? await Task.sleep(for: wait)
+            AppLog.print("[selftest] \(name) → \(describe()); back offered: \(popup.backEnabled)")
+            if let folder = Self.argument(after: "--snapshot-dir") {
+                snapshotIndex += 1
+                popup.writeSnapshot(to: URL(fileURLWithPath: folder).appending(path: "flow-\(snapshotIndex).png"))
+            }
+        }
+        // `--hover`: put the pointer where the list's rows will be before Back, as when Back grows the
+        // popup under a still mouse.
+        func pointAtRows() async {
+            guard CommandLine.arguments.contains("--hover") else { return }
+            let frame = popup.debugFrame
+            let top = (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY
+            CGWarpMouseCursorPosition(CGPoint(x: frame.minX + 60, y: top + 80))
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        readText = "Maybe we make a deal"
+        popup.show(.readText(readText!, ActionMenuModel(actions: AppAction.readTextActions, translateTitle: "x")),
+                   anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+        await step("shown", wait: .milliseconds(200))
+        run(.translateSelection, source: "selftest")
+        await step("D")
+        await pointAtRows()
+        popup.onBack?()
+        await step("back", wait: .milliseconds(200))
+        run(.fixGrammar, source: "selftest")
+        await step("G", wait: .seconds(8))
+        await pointAtRows()
+        popup.onBack?()
+        await step("back", wait: .milliseconds(200))
+        run(.translateTo, source: "selftest")
+        await step("L", wait: .milliseconds(200))
+        popup.onLeaveLanguageList?()
+        await step("Esc in the list", wait: .milliseconds(200))
+        run(.translateTo, source: "selftest")
+        popup.onChooseLanguage?(.japanese)
+        await step("L → Japanese")
+        popup.onBack?()
+        run(.polish, source: "selftest")
+        popup.onBack?()
+        await step("P then Back at once (cancelled)", wait: .seconds(8))
+        popup.close()
+        await step("closed", wait: .milliseconds(200))
+        AppLog.print("[selftest] read text kept after close: \(readText != nil)")
+        NSApp.terminate(nil)
+    }
+
     /// The command-line argument that follows `flag`, if any.
     private static func argument(after flag: String) -> String? {
         let arguments = CommandLine.arguments

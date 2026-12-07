@@ -2,11 +2,11 @@
 
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
-- Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision.
+- Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision. To copy that text, fix or polish it, use **⌥E ⇧S** (Select text in screen area): the popup shows the text it read with Copy, Translate, Fix grammar and Polish.
 - Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - Translate from any of 33 languages (or detect the language) into any of them.
-- **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), and the screen area versions. Results can **Replace** the selection.
+- **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), Translate screen area, and Select text in screen area. Results can **Replace** the selection.
 - Grammar and polish run on the Mac with Apple Intelligence by default (Apple silicon only), or with your own LLM service (API URL, key and model).
 - No third-party dependencies: Apple frameworks only.
 
@@ -109,7 +109,8 @@ Settings → Permissions shows both, each with a button that opens its pane.
 |---|---|
 | Translate the selection | Select text, press **⌥D** (or menu → Translate selection) |
 | Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
-| All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** / **⇧G** for a screen area. Return runs the highlighted item, Esc closes |
+| All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** translate a screen area, **⇧S** select text in a screen area. Return runs the highlighted item, Esc closes |
+| Copy, fix or polish text you can't select | Press **⌥E** then **⇧S** (or menu → Select text in screen area) and drag a box. The popup shows the text it read: **C** copy, **D** translate, **L** translate to another language, **G** fix grammar, **P** polish. **⌫** goes back from a result to the text |
 | Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | See what Polish changed | **Show changes** (Tab) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
@@ -152,7 +153,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - **Google** uses the unofficial `translate.google.com/translate_a/single?client=gtx` endpoint (no API key). It can rate-limit or change without notice; personal use only. The selected text is sent to Google.
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
 - Dictionary data (single words) always comes from Google.
-- Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine.
+- Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
 - **Updates**: about once a week (unless you turn it off) and when you click Check for Updates, TransPop asks GitHub's API for the latest release. GitHub sees your IP and TransPop's version, nothing else. The update itself is downloaded from GitHub only after you click Update Now.

@@ -85,7 +85,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(grantSeparator)
 
         // Translate selection, Translate screen area (as before), then the grammar items.
-        let order: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .fixGrammarArea]
+        let order: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .selectArea]
         for action in order {
             let item = NSMenuItem(title: action.title, action: #selector(runAction(_:)), keyEquivalent: "")
             item.target = self

@@ -26,7 +26,8 @@ These triggers feed the same pipeline:
 Services menu ──► text delivered by macOS (not built) ─────┘
 
 ⌥E hotkey ──► grab text ──► action menu ──► translate / Translate to… / Fix grammar / Polish ──► popup (Copy · Replace)
-                                       └──► screen area actions (as ⌥⇧D, then translate or fix grammar)
+                                       └──► Translate screen area (as ⌥⇧D)
+                                       └──► Select text in screen area ──► read text + Copy / translate / Translate to… / Fix grammar / Polish ──► popup (Copy · Back)
 ```
 
 Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
@@ -203,7 +204,7 @@ The app has three pieces of UI: the **popup**, a small **Settings window**, and 
 
 Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.)
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.) The one popup that shows original text is "Select text in screen area" (see "6. Translate a screen area"): text read from the screen can't be copied any other way, and seeing it shows recognition mistakes; its results add **‹ Back ⌫**.
 
 | State | Content |
 |---|---|
@@ -385,6 +386,15 @@ For text that can't be selected: images, videos, scanned PDFs, games. Plan and m
 - **Second confirmation from macOS** (seen 2026-12-01 on macOS 27): after Screen Recording is granted, the first capture shows a system alert, "“TransPop” is requesting to bypass the system private window picker and directly access your screen and audio" (Allow / Open System Settings). macOS shows it to every app that captures with ScreenCaptureKit without the system window picker. It appeared once; the user chose "Open System Settings" (not Allow), capture kept working, and it hasn't been shown again. macOS 15 was known to show it again periodically, so it may reappear; it doesn't block capturing when Screen Recording is granted. Not avoidable: the system picker (`SCContentSharingPicker`) chooses whole windows or displays, not a dragged area, and the older capture APIs (`CGWindowListCreateImage`, `CGDisplayCreateImage`) are obsolete since macOS 15. TransPop never captures audio.
 - **Permission** (`Capture/ScreenRecordingPermission.swift`): Screen Recording is separate from Accessibility and asked for only on the first ⌥⇧D (`CGRequestScreenCaptureAccess`, system prompt once). Until granted, the popup says "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop." with "Open System Settings ↗": macOS may apply a new grant only after the app restarts.
 
+#### Select text in screen area (⌥E ⇧S)
+
+The read text with the actions to run on it (plan 5, 2026-12-07), so text that can't be selected gets the choices selected text has, and can be copied as it is. It replaced "Fix grammar in screen area" (⌥E ⇧G): fixing a screen area is now ⌥E ⇧S G, one key more, accepted for seeing the text first. ⌥⇧D stays the quick way to translate an area.
+
+- Same overlay, capture, reading states and permission as ⌥⇧D. The popup, under the area, shows the read text (after `TextPreprocessor.prepare`: lines of a paragraph joined, paragraphs separated by a blank line), selectable, scrolling past 40 % of the screen height, and under it the list: **Copy C**, **Translate to ‹Into› D**, **Translate to… L**, **Fix grammar G**, **Polish P**. The list is the action menu's (`ActionMenuModel` with `AppAction.readTextActions`, the same rows and keyboard rules, Copy highlighted first) and always stays visible.
+- Copy (C, Return, click) copies the whole text and closes; ⌘C copies the selected part (or the whole text) without closing. Esc closes. Nothing is sent anywhere until an action that needs a service is picked.
+- The actions work as for selected text: Translate as ⌥⇧D (From → Into, dictionary view for one word), Translate to… with `sl = auto` (Esc in its list goes back to the read text), Fix grammar and Polish (Polish is new for screen areas). Results have Copy and **‹ Back ⌫**, no Replace.
+- Back (⌫ or the button, also under errors) cancels a request still running and shows the read text again, without reading the screen again, the action just used highlighted. The text lives in memory only while the popup is open.
+
 ### 7. Action menu (⌥E)
 
 Every action in one place, at the pointer, run from the keyboard (plan 2, 2026-12-02). ⌥D stays the one-key shortcut for translating; ⌥⇧D stays as it is.
@@ -396,21 +406,21 @@ Fix grammar                   G
 Polish                        P
 ──────────────────────────────
 Translate screen area        ⇧D
-Fix grammar in screen area   ⇧G
+Select text in screen area   ⇧S
 ```
 
 - Default ⌥E (fallback ⌃⌥E), chosen for being next to ⌥D. On the US layout ⌥E is the dead key for the acute accent; while TransPop holds it, that dead key doesn't work anywhere (the shortcut can be changed in Settings).
-- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open.
+- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open. Like macOS menus, only a moved pointer changes the highlight: a list that appears or grows under a still pointer keeps its own (found 2026-12-07: Back grew the popup under the pointer and the hover took the highlight).
 - **The selection is grabbed before the menu opens**, and the chosen action reuses it. The menu panel takes key focus to receive keys, so it would catch the simulated ⌘C of the last-resort grab, and a key pressed before it opened would land in the user's document. Accessibility answers at once; the copy paths take up to 200 ms (400 ms in Safari).
 - No selection: the selection items are dimmed under "No text selected", and the screen area items work. Without Accessibility the menu opens the same way.
 - Drawn in the popup panel (`ActionMenuModel` + `ActionMenuView`); the panel's `sendEvent` gives key presses to the menu first. The menu turns into the result popup in place.
 - "Translate to…" (`LanguageChooser` + `LanguageListView`): search field focused, ↑ ↓ Return, Esc back to the menu. The last 3 picks come first and the latest is highlighted, so ⌥E L Return repeats it. Translates with `sl = auto`, `tl` = the pick (`TranslationPreferences.into(_:)`).
-- `AppAction` lists every action for both the action menu and the menu bar menu (which has Fix grammar, Polish and Fix grammar in screen area without hotkeys; "Translate to…" is action-menu only).
+- `AppAction` lists every action for both the action menu and the menu bar menu (which has Fix grammar, Polish and Select text in screen area without hotkeys; "Translate to…" is action-menu only). The list under text read from a screen area uses the same model with its own items (`AppAction.readTextActions`, with Copy).
 - The highlight uses the system accent color, like macOS menus.
 
 ### 8. Fix grammar and polish
 
-**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and Fix grammar also on a screen area (the read text is unwrapped as for translation).
+**Fix grammar** changes only what is wrong and keeps the user's words; **Polish** rewrites so the text reads naturally, with words that fit the context of the whole paragraph, keeping meaning, tone and language. Both work on selected text (line breaks kept: trim only, no unwrapping) and on text read from a screen area through "Select text in screen area" (the read text is unwrapped as for translation).
 
 **Limits come from the model, not the feature** (`ModelCapacity`): Apple Intelligence takes pieces of up to 2,000 characters and texts of up to 5,000 (its context is 4,096 tokens for the instructions, the piece and the answer); a custom LLM pieces of up to 4,000 and texts of up to 20,000. Each feature only decides how to split: Fix grammar by sentences, Polish by whole paragraphs (so the model sees the context). The text limit is checked against the chosen engine.
 
@@ -439,7 +449,7 @@ Known gaps: lowercase names that look like a misspelled word are "fixed" ("huy a
 
 ### 9. Replace
 
-Results of selected text reached from the action menu (translate, Translate to…, Fix grammar, Polish) or from the menu bar's grammar items have **Copy · Replace**. ⌥D's popup, the menu bar's Translate selection and screen areas have no Replace (⌥D is for reading).
+Results of selected text reached from the action menu (translate, Translate to…, Fix grammar, Polish) or from the menu bar's grammar items have **Copy · Replace**. ⌥D's popup, the menu bar's Translate selection and screen areas have no Replace (⌥D is for reading); results of text read from a screen area have Copy · Back instead.
 
 - The grab records a `SelectionTarget`: the app, its focused element, the selected text that element reports, the selected range, and whether the element is editable (its selected text or value can be set; the role alone isn't enough, read-only text views report themselves as text areas too).
 - **Replace is offered only when the selection is inside the focused element and that element is editable**: the element must report the very text that was grabbed (apart from surrounding whitespace). Otherwise the result has Copy only. Reason (found 2026-12-02): apps keep keyboard focus in a text field while the user selects text elsewhere with the mouse (a chat app's input box while text in a message is selected); the text then comes from the Copy menu item, and writing to the focused element put the result in the input box. The cost: apps that don't report their selection through Accessibility get Copy only.

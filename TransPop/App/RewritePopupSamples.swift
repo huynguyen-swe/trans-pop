@@ -7,8 +7,15 @@ enum RewritePopupSamples {
     static let names = [
         "fix", "no-mistakes", "spelling-only", "could-not-fix", "vietnamese", "japanese",
         "polish", "polish-changes", "nothing-to-polish", "checking", "polishing", "long",
-        "translation", "translation-word", "short", "short-translation",
+        "translation", "translation-word", "short", "short-translation", "message",
     ]
+
+    /// Text read from a screen area, for `--selftest-popup-read-text [--long]`.
+    static let shortReadText = "Ticket prices have risen 20% compared to last year."
+    static let longReadText = (1...6).map { index in
+        "Paragraph \(index). The museum opens at nine and closes at six, except on public holidays, when "
+            + "it closes at four. Tickets bought online are valid for the whole day and can be refunded until noon."
+    }.joined(separator: "\n\n")
 
     static func state(_ name: String) -> PopupState? {
         switch name {
@@ -46,6 +53,8 @@ enum RewritePopupSamples {
                                 alternatives: [.init(term: "báo cáo", partOfSpeech: "noun", backTranslations: ["report"])],
                                 definitions: [])
             return .result(Translation(text: "báo cáo", detectedSource: "en", word: word))
+        case "message":
+            return .message("Couldn't translate (you're offline).")
         case "checking":
             return .working("Checking grammar…")
         case "polishing":

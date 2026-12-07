@@ -6,6 +6,8 @@ struct ActionMenuView: View {
     var model: ActionMenuModel
     var onHover: (Int) -> Void
     var onChoose: (AppAction) -> Void
+    /// The action menu's own width; under read text, the popup's width.
+    var width: CGFloat = Self.width
 
     static let width: CGFloat = 262
 
@@ -27,7 +29,7 @@ struct ActionMenuView: View {
             }
         }
         .padding(5)
-        .frame(width: Self.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("TransPop actions")
     }
@@ -58,4 +60,18 @@ struct ActionMenuView: View {
         .accessibilityAddTraits(.isButton)
         .disabled(!item.isEnabled)
     }
+}
+
+/// The list under text read from a screen area: a divider lined up with the text, then the rows.
+struct ReadTextActionsView: View {
+    var menu: ActionMenuView
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider().padding(.horizontal, PopupContentView.padding.left)
+            menu
+        }
+    }
+
+    var erased: AnyView { AnyView(self) }
 }
