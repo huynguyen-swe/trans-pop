@@ -187,6 +187,23 @@ private actor Counter {
     func increment() { value += 1 }
 }
 
+/// Lets the fake preparation finish only when the test says so.
+private actor Latch {
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting.removeAll()
+    }
+}
+
 struct ModelWarmUpTests {
     @Test func runsOnceThenIsReady() async {
         let runs = Counter()
@@ -200,20 +217,29 @@ struct ModelWarmUpTests {
         #expect(await runs.value == 1)
     }
 
-    @Test func cancellingTheReadDoesNotStopThePreparation() async throws {
-        let warmUp = ModelWarmUp(timeout: .seconds(5)) {
-            try? await Task.sleep(for: .milliseconds(400))
+    /// No clock: the preparation can't finish until the test opens the latch, so the read returning
+    /// while it still runs proves the cancel didn't wait for it. (Measuring time failed when the
+    /// whole suite ran: the test's own 50 ms sleep took ~450 ms waiting for the busy main actor.)
+    @Test func cancellingTheReadDoesNotStopThePreparation() async {
+        let latch = Latch()
+        let warmUp = ModelWarmUp(timeout: .seconds(30)) {
+            await latch.wait()
             return !Task.isCancelled
         }
-        let clock = ContinuousClock()
-        let started = clock.now
         let read = Task { await warmUp.waitUntilDone() }
-        try await Task.sleep(for: .milliseconds(50))
+        while await warmUp.state != .running { await Task.yield() }
+        // Only if the read doesn't stop: open the latch anyway, so the test fails instead of hanging.
+        let safetyNet = Task {
+            try await Task.sleep(for: .seconds(10))
+            await latch.open()
+        }
         read.cancel()
         await read.value
-        #expect(clock.now - started < .milliseconds(300))
         #expect(await warmUp.state == .running)
-        try await Task.sleep(for: .milliseconds(600))
+
+        safetyNet.cancel()
+        await latch.open()
+        await warmUp.waitUntilDone()
         #expect(await warmUp.state == .ready)
     }
 

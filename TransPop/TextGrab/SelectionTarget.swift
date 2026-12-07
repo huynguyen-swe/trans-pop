@@ -19,7 +19,7 @@ struct SelectionTarget {
     init(appElement: AXUIElement, focused: AXUIElement?, reader: AXSelectionReader = AXSelectionReader()) {
         self.appElement = appElement
         self.focused = focused
-        self.selectedText = focused.flatMap(reader.selectedText(of:))
+        self.selectedText = focused.flatMap { reader.selectedText(of: $0) }
         self.range = focused.flatMap(Self.selectedRange(of:))
         self.isEditable = focused.map(Self.isEditable) ?? false
     }

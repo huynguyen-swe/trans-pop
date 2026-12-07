@@ -6,11 +6,13 @@ import ApplicationServices
 /// Those switches make browsers and Electron apps build and keep updating a full accessibility
 /// tree for as long as they run, which costs CPU and memory for an occasionally used tool.
 /// Apps that don't expose their selection fall back to the Copy menu item and the pointer anchor.
-struct AXSelectionReader {
+nonisolated struct AXSelectionReader {
     private let log = AppLog(category: "textgrab")
 
     /// The focused UI element of the app, or nil when Accessibility can't reach it.
-    func focusedElement(in appElement: AXUIElement) -> AXUIElement? {
+    /// - Parameter gate: For a background check: stops it and keeps each call short (see `AXCallGate`).
+    func focusedElement(in appElement: AXUIElement, gate: AXCallGate? = nil) -> AXUIElement? {
+        guard gate.admit(appElement) else { return nil }
         do {
             return try appElement.element(kAXFocusedUIElementAttribute)
         } catch {
@@ -20,12 +22,14 @@ struct AXSelectionReader {
     }
 
     /// Returns the selection, or nil when the element does not expose it through Accessibility.
-    func selectedText(of focused: AXUIElement) -> String? {
+    func selectedText(of focused: AXUIElement, gate: AXCallGate? = nil) -> String? {
+        guard gate.admit(focused) else { return nil }
         if let text = try? focused.string(kAXSelectedTextAttribute), !text.isEmpty {
             return text
         }
         // WebKit views (Safari, Mail, …) expose the selection as a text marker range.
-        if let range = try? focused.rawValue(of: "AXSelectedTextMarkerRange"),
+        guard gate.admit(focused) else { return nil }
+        if let range = try? focused.rawValue(of: "AXSelectedTextMarkerRange"), gate.admit(focused),
            let text = try? focused.rawValue(of: "AXStringForTextMarkerRange", parameter: range) as? String,
            !text.isEmpty {
             return text
