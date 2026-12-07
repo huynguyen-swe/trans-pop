@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import Testing
 @testable import TransPop
@@ -32,16 +33,40 @@ struct SelectionPeekLimitTests {
     @Test func aSlowCheckGivesUnknownWithinTheLimit() {
         let clock = ContinuousClock()
         let started = clock.now
-        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _ in
-            Thread.sleep(forTimeInterval: 1)
+        let stoppedGate = GateBox()
+        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _, gate in
+            stoppedGate.gate = gate
+            Thread.sleep(forTimeInterval: 0.5)
             return .nothingSelected
         }
         #expect(peek == .unknown)
         #expect(clock.now - started < .milliseconds(400))
+        // Past the limit the check is told to stop: it makes no further Accessibility call.
+        #expect(stoppedGate.gate?.isCancelled == true)
+        #expect(stoppedGate.gate?.admit(AXUIElementCreateApplication(1)) == false)
+    }
+
+    @Test func aGateLetsCallsThroughUntilCancelled() {
+        let gate = AXCallGate(callTimeout: 0.15)
+        let element = AXUIElementCreateApplication(1)
+        #expect(gate.admit(element))
+        gate.cancel()
+        #expect(!gate.admit(element))
+        let noGate: AXCallGate? = nil
+        #expect(noGate.admit(element))
     }
 
     @Test func aQuickCheckGivesItsAnswer() {
-        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _ in .nothingSelected }
+        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _, _ in .nothingSelected }
         #expect(peek == .nothingSelected)
+    }
+}
+
+private nonisolated final class GateBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: AXCallGate?
+    var gate: AXCallGate? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
