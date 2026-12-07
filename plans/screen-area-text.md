@@ -85,6 +85,8 @@ Select text in screen area   ⇧S
 3. **S3 Docs and tests:** unit tests (the list model with caller items, keys, Copy and Back state), `DESIGN.md` ("6. Translate a screen area", "7. Action menu", "8. Fix grammar and polish", "9. Replace", menu bar menu), README (features, usage, privacy), CLAUDE.md debug flags, the mockup boards. Done when: docs say what the app does; tests pass.
    Status (2026-12-07): done except the mockup boards (not updated yet). New tests: `ReadTextActionsTests`, `ReadTextPopupStateTests`, updated `ActionMenuModelTests`.
 
+Shipped in 0.6 (2026-12-07). Checked live on the M4 (macOS 27): ⌥E ⇧S with a real area, the actions by key, and Back (the 0 pt list after D, Back, G, Back was found and fixed then). The mockup boards were not updated.
+
 ## Left out
 
 - **Editing the read text** before an action (to fix a recognition mistake): while typing, single keys can't run actions, so the keys would change. Later, if recognition mistakes turn out to matter.
