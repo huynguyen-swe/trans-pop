@@ -119,6 +119,8 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Close the popup | Esc, or click anywhere else |
 | Settings | Menu → Settings… (⌘,) |
 
+In the menu bar menu, Translate selection, Fix grammar and Polish are dimmed under "No text selected" when the app in front has nothing selected. TransPop checks this without touching the clipboard; in apps that don't tell (some Chromium and Electron apps) the items stay available.
+
 Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, updates, permissions.
 
 **Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **Update to TransPop ‹version›…**, and Settings offers **Update Now** or **Skip This Version**. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.

@@ -23,6 +23,8 @@ struct GrabResult {
 
 protocol TextGrabber {
     func grab() async throws -> GrabResult
+    /// Whether text is selected, without touching the clipboard (see `SelectionPeek`).
+    func peek() -> SelectionPeek
 }
 
 enum TextGrabError: LocalizedError {
@@ -98,6 +100,30 @@ final class SelectedTextGrabber: TextGrabber {
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
             return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds, target: target)
         }
+    }
+
+    /// How long one Accessibility call may block while the menu bar menu opens, so a busy app
+    /// can't hold the menu up.
+    static let peekTimeout: Float = 0.15
+
+    /// Accessibility first, then the state of the app's Copy item; never presses Copy or sends ⌘C.
+    func peek() -> SelectionPeek {
+        guard AccessibilityPermission.isTrusted else { return .accessibilityNeeded }
+        guard let app = NSWorkspace.shared.frontmostApplication else { return .unknown }
+        // TransPop itself in front (its Settings window): there is no selection to work on.
+        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .nothingSelected }
+
+        let appElement = Self.accessibleAppElement(pid: app.processIdentifier)
+        appElement.setMessagingTimeout(Self.peekTimeout)
+        if let text = axReader.focusedElement(in: appElement).flatMap(axReader.selectedText(of:)) {
+            return SelectionPeek.decide(selectedText: text, copyItem: .missing)
+        }
+        let copyItem: SelectionPeek.CopyItem = switch menuCopy.lookup(in: appElement) {
+        case .found: .enabled
+        case .disabled: .disabled
+        case .notFound: .missing
+        }
+        return SelectionPeek.decide(selectedText: nil, copyItem: copyItem)
     }
 
     /// The app's Accessibility element. For some apps `NSRunningApplication` reports no pid

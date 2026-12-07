@@ -45,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAction: { [weak self] action in self?.run(action, source: "menu") },
             onSettings: { [weak self] in self?.openSettings() },
             availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
-            onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) }
+            onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) },
+            selectionState: { [textGrabber] in textGrabber.peek() }
         )
         self.statusMenu = statusMenu
         updater.start()
@@ -222,6 +223,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     try? await Task.sleep(for: .milliseconds(500))
                     popup.writeSnapshot(to: URL(fileURLWithPath: path))
                 }
+            }
+        }
+        // `--selftest-selection-peek <seconds>` prints what the menu bar menu would find in the frontmost
+        // app (and how long it took) once a second.
+        if let seconds = Self.argument(after: "--selftest-selection-peek").flatMap(Int.init) {
+            Task { [textGrabber] in
+                for _ in 0..<seconds {
+                    let clock = ContinuousClock()
+                    let started = clock.now
+                    let peek = textGrabber.peek()
+                    let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+                    AppLog.print("[selftest] \(app): \(peek) in \(Self.ms(clock.now - started))")
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                NSApp.terminate(nil)
             }
         }
         // `--selftest-read-text-flow` runs the read text actions and Back without a screen area or keys,

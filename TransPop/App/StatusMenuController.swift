@@ -9,15 +9,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantSeparator = NSMenuItem.separator()
     /// "Update to TransPop ‹version›…", right above Settings, only while an update is known and not skipped.
     private let updateItem = NSMenuItem()
+    /// "No text selected" above the actions, shown when the frontmost app has nothing selected
+    /// (the selection items are dimmed then, as in the action menu).
+    private let noSelectionItem = NSMenuItem.sectionHeader(title: "No text selected")
     /// One item per action, in `AppAction` order.
     private var actionItems: [AppAction: NSMenuItem] = [:]
     private let onAction: (AppAction) -> Void
     private let onSettings: () -> Void
     private let availableUpdate: () -> AppVersion?
     private let onUpdate: () -> Void
+    private let selectionState: () -> SelectionPeek
 
     init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void,
-         availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void) {
+         availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void,
+         selectionState: @escaping () -> SelectionPeek) {
+        self.selectionState = selectionState
         self.onAction = onAction
         self.onSettings = onSettings
         self.availableUpdate = availableUpdate
@@ -48,7 +54,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     /// One item per missing permission, re-checked every time the menu opens. Screen Recording is
     /// only offered once "Translate screen area" has been used, so ⌥D-only users never see it.
+    /// The selection items are dimmed when the frontmost app has nothing selected (or without
+    /// Accessibility, where the Grant item explains why).
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let selection = selectionState()
+        noSelectionItem.isHidden = selection != .nothingSelected
+        for (action, item) in actionItems where action.needsSelection {
+            item.isEnabled = selection.allowsSelectionActions
+        }
         grantAccessibilityItem.title = "Grant \(AccessibilityPermission.accessPhrase())…"
         grantAccessibilityItem.isHidden = AccessibilityPermission.isTrusted
         grantScreenRecordingItem.isHidden = !ScreenRecordingPermission.hasUsedAreaTranslation() || ScreenRecordingPermission.isGranted
@@ -83,6 +96,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         grantScreenRecordingItem.action = #selector(grantScreenRecording)
         menu.addItem(grantScreenRecordingItem)
         menu.addItem(grantSeparator)
+
+        noSelectionItem.isHidden = true
+        menu.addItem(noSelectionItem)
 
         // Translate selection, Translate screen area (as before), then the grammar items.
         let order: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .selectArea]
