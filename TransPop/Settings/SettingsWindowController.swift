@@ -18,6 +18,9 @@ final class SettingsWindowController {
             window.title = "TransPop Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
+            // Opens on the Space the user is on. Without it the window stayed on the Space where it
+            // was first opened, and opening Settings from another Space switched back to that one.
+            window.collectionBehavior.insert(.moveToActiveSpace)
             window.center()
             self.window = window
             centersOnNextResize = true
@@ -29,13 +32,12 @@ final class SettingsWindowController {
                 MainActor.assumeIsolated { self?.windowDidResize() }
             }
         }
+        // Since macOS 14 `activate()` is a request the system may refuse; the window is then ordered
+        // front only among TransPop's own windows, behind the app in front. (0.6.1 forced it in front
+        // with `orderFrontRegardless()`, but the other app stayed active and the window then stayed
+        // on top of it even after a click there; removed.)
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
-        // Since macOS 14, `activate()` is a request the system may refuse (measured 2026-12-07: refused
-        // when no click led to it, and at times from the menu bar menu); the window was then ordered
-        // front only among TransPop's own windows, behind the app in front. This puts it in front of
-        // every app's windows either way. If the activation was refused it isn't key until clicked.
-        window?.orderFrontRegardless()
     }
 
     private func windowDidResize() {
