@@ -141,11 +141,23 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openSettings() {
-        onSettings()
+        afterMenuCloses { $0.onSettings() }
     }
 
     @objc private func openUpdate() {
-        onUpdate()
+        afterMenuCloses { $0.onUpdate() }
+    }
+
+    /// Runs `work` once the menu has closed: menu tracking runs in its own run loop mode, so
+    /// `.default` only comes back after it ends. Settings activates TransPop, which macOS may refuse
+    /// while the menu is still closing (a guess, being tried; see DESIGN.md → Settings window).
+    private func afterMenuCloses(_ work: @escaping @MainActor (StatusMenuController) -> Void) {
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                work(self)
+            }
+        }
     }
 
     @objc private func quit() {
