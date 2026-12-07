@@ -19,7 +19,13 @@ nonisolated struct ActionMenuModel: Equatable, Sendable {
     ///   - hasSelection: Whether text was grabbed; without it the selection items are dimmed.
     ///   - translateTitle: The label for ⌥D's action, e.g. "Translate to Vietnamese".
     init(hasSelection: Bool, translateTitle: String) {
-        items = AppAction.allCases.map { action in
+        self.init(actions: AppAction.actionMenu, hasSelection: hasSelection, translateTitle: translateTitle)
+    }
+
+    /// - Parameter actions: The items in order, e.g. `AppAction.readTextActions` under text read
+    ///   from a screen area (always with text, so nothing is dimmed).
+    init(actions: [AppAction], hasSelection: Bool = true, translateTitle: String) {
+        items = actions.map { action in
             Item(action: action,
                  title: action == .translateSelection ? translateTitle : action.title,
                  isEnabled: hasSelection || !action.needsSelection)

@@ -17,6 +17,8 @@ enum PopupState: Equatable {
     case actionMenu(ActionMenuModel)
     /// The action menu's "Translate to…" language list.
     case languageList(LanguageChooser)
+    /// "Select text in screen area": the text read from the area, with the actions to run on it.
+    case readText(String, ActionMenuModel)
     /// A custom LLM settings problem, shown with an "Open Settings" link.
     case settingsProblem(String)
     case message(String)
@@ -35,6 +37,7 @@ enum PopupState: Equatable {
         case .result(let translation): translation.text
         case .rewrite(let presentation): presentation.output
         case .actionMenu, .languageList: ""
+        case .readText(let text, _): text
         case .settingsProblem(let text): text
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
@@ -52,7 +55,7 @@ enum PopupState: Equatable {
     /// Loading and messages use the secondary text color; results use the primary one.
     var isSecondary: Bool {
         switch self {
-        case .result, .rewrite, .actionMenu, .languageList: false
+        case .result, .rewrite, .actionMenu, .languageList, .readText: false
         default: true
         }
     }
@@ -121,6 +124,7 @@ final class PopupContentView: NSView {
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
+        textView.setAccessibilityLabel("Translation")
 
         let color: NSColor = state.isSecondary ? .secondaryLabelColor : .labelColor
         textView.textStorage?.setAttributedString(NSAttributedString(string: state.text, attributes: Self.attributes(color: color)))
@@ -158,7 +162,7 @@ final class PopupContentView: NSView {
     func applyRewrite(_ presentation: RewritePresentation, maxHeight: CGFloat,
                       footer: @escaping (CGFloat?) -> RewriteFooterView) -> CGSize {
         let base = Self.attributes(color: .labelColor)
-        let showsFooter = !RewriteFooterView.isEmpty(for: presentation)
+        let showsFooter = !footer(nil).isEmpty
         return applyText(MarkedText.attributed(presentation, base: base), maxHeight: maxHeight,
                          footer: showsFooter ? { AnyView(footer($0)) } : nil)
     }
@@ -179,6 +183,7 @@ final class PopupContentView: NSView {
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
+        textView.setAccessibilityLabel("Translation")
 
         textView.textStorage?.setAttributedString(text)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -214,6 +219,38 @@ final class PopupContentView: NSView {
         textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
         textView.scroll(.zero)
         return size
+    }
+
+    /// Shows text read from a screen area (scrolling beyond `maxTextHeight`) with the action list under
+    /// it, and returns the popup's size. The list spans the whole popup, as in the action menu, and
+    /// always stays visible.
+    /// - Parameter menu: The list for a given popup width.
+    func applyReadText(_ text: String, maxTextHeight: CGFloat, menu: (CGFloat) -> AnyView) -> CGSize {
+        linkAction = nil
+        dictionaryButton.isHidden = true
+        dictionaryScroll.isHidden = true
+        dictionaryHost.rootView = AnyView(EmptyView())
+        scrollView.isHidden = false
+        textView.setAccessibilityLabel("Text read from the screen area")
+
+        textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor)))
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let textSize = measuredTextSize()
+
+        let padding = Self.padding
+        let width = max(ActionMenuView.width, ceil(textSize.width) + padding.left + padding.right)
+        rewriteFooter.rootView = menu(width)
+        let menuHeight = ceil(rewriteFooter.fittingSize.height)
+        rewriteFooter.isHidden = false
+        rewriteFooter.frame = NSRect(x: 0, y: 0, width: width, height: menuHeight)
+
+        let textHeight = ceil(min(textSize.height, maxTextHeight))
+        scrollView.hasVerticalScroller = textSize.height > textHeight
+        scrollView.scrollerStyle = .overlay
+        scrollView.frame = NSRect(x: padding.left, y: menuHeight + Self.footerGap, width: ceil(textSize.width), height: textHeight)
+        textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
+        textView.scroll(.zero)
+        return CGSize(width: width, height: padding.top + textHeight + Self.footerGap + menuHeight)
     }
 
     /// Shows the action menu and returns its size.
@@ -374,8 +411,20 @@ final class PopupContentView: NSView {
 }
 
 extension PopupState {
+    /// The list of actions the popup shows: the action menu, or the list under read text.
     var menuModel: ActionMenuModel? {
-        if case .actionMenu(let model) = self { return model }
-        return nil
+        switch self {
+        case .actionMenu(let model), .readText(_, let model): model
+        default: nil
+        }
+    }
+
+    /// The same state with its list changed (highlight moved).
+    func replacingMenuModel(_ model: ActionMenuModel) -> PopupState {
+        switch self {
+        case .actionMenu: .actionMenu(model)
+        case .readText(let text, _): .readText(text, model)
+        default: self
+        }
     }
 }

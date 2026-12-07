@@ -7,7 +7,7 @@ struct ActionMenuModelTests {
 
     @Test func withASelectionEverythingIsEnabledAndTheFirstItemHighlighted() {
         let model = ActionMenuModel(hasSelection: true, translateTitle: "Translate to Vietnamese")
-        #expect(model.items.map { $0.action } == [.translateSelection, .translateTo, .fixGrammar, .polish, .translateArea, .fixGrammarArea])
+        #expect(model.items.map { $0.action } == [.translateSelection, .translateTo, .fixGrammar, .polish, .translateArea, .selectArea])
         #expect(model.items.allSatisfy { $0.isEnabled })
         #expect(model.items[0].title == "Translate to Vietnamese")
         #expect(model.highlightedAction == .translateSelection)
@@ -18,10 +18,11 @@ struct ActionMenuModelTests {
     @Test func withoutASelectionOnlyScreenAreaItemsWork() {
         let model = ActionMenuModel(hasSelection: false, translateTitle: "Translate to Vietnamese")
         #expect(model.hint == "No text selected")
-        #expect(model.items.filter { $0.isEnabled }.map { $0.action } == [.translateArea, .fixGrammarArea])
+        #expect(model.items.filter { $0.isEnabled }.map { $0.action } == [.translateArea, .selectArea])
         #expect(model.highlightedAction == .translateArea)
         #expect(model.command(keyCode: letterKey, characters: "g", shift: false) == .ignore)
-        #expect(model.command(keyCode: letterKey, characters: "G", shift: true) == .run(.fixGrammarArea))
+        #expect(model.command(keyCode: letterKey, characters: "G", shift: true) == .ignore)
+        #expect(model.command(keyCode: letterKey, characters: "S", shift: true) == .run(.selectArea))
     }
 
     @Test func keysMatchTheHotkeysWithShiftForScreenAreas() {
@@ -42,9 +43,9 @@ struct ActionMenuModelTests {
         model.moveHighlight(by: -1)
         #expect(model.highlightedAction == .translateArea)
         model.moveHighlight(by: 1)
-        #expect(model.highlightedAction == .fixGrammarArea)
+        #expect(model.highlightedAction == .selectArea)
         model.moveHighlight(by: 1)
-        #expect(model.highlightedAction == .fixGrammarArea)
+        #expect(model.highlightedAction == .selectArea)
 
         var full = ActionMenuModel(hasSelection: true, translateTitle: "x")
         full.moveHighlight(by: 1)
@@ -57,7 +58,63 @@ struct ActionMenuModelTests {
 
     @Test func keyLabels() {
         #expect(AppAction.translateSelection.menuKeyLabel == "D")
-        #expect(AppAction.fixGrammarArea.menuKeyLabel == "⇧G")
+        #expect(AppAction.selectArea.menuKeyLabel == "⇧S")
+        #expect(AppAction.copyText.menuKeyLabel == "C")
+    }
+
+    @Test func theActionMenuHasNoCopy() {
+        let model = ActionMenuModel(hasSelection: true, translateTitle: "x")
+        #expect(model.command(keyCode: letterKey, characters: "c", shift: false) == .ignore)
+    }
+}
+
+struct ReadTextActionsTests {
+    private let letterKey: UInt16 = 0, returnKey: UInt16 = 36
+
+    private var model: ActionMenuModel {
+        ActionMenuModel(actions: AppAction.readTextActions, translateTitle: "Translate to Vietnamese")
+    }
+
+    @Test func copyComesFirstThenTheTextActionsWithoutASeparator() {
+        #expect(model.items.map { $0.action } == [.copyText, .translateSelection, .translateTo, .fixGrammar, .polish])
+        #expect(model.items.map { $0.title } == ["Copy", "Translate to Vietnamese", "Translate to…", "Fix grammar", "Polish"])
+        #expect(model.items.allSatisfy { $0.isEnabled })
+        #expect(model.hint == nil)
+        #expect(model.highlightedAction == .copyText)
+        #expect(model.areaStart == model.items.count)
+    }
+
+    @Test func keysAreTheActionMenuKeysPlusCopy() {
+        #expect(model.command(keyCode: letterKey, characters: "c", shift: false) == .run(.copyText))
+        #expect(model.command(keyCode: letterKey, characters: "d", shift: false) == .run(.translateSelection))
+        #expect(model.command(keyCode: letterKey, characters: "l", shift: false) == .run(.translateTo))
+        #expect(model.command(keyCode: letterKey, characters: "g", shift: false) == .run(.fixGrammar))
+        #expect(model.command(keyCode: letterKey, characters: "p", shift: false) == .run(.polish))
+        #expect(model.command(keyCode: returnKey, characters: "\r", shift: false) == .runHighlighted)
+        // No screen area items here: Shift letters do nothing.
+        #expect(model.command(keyCode: letterKey, characters: "D", shift: true) == .ignore)
+        #expect(model.command(keyCode: letterKey, characters: "S", shift: true) == .ignore)
+    }
+
+    @Test func backHighlightsTheActionUsed() {
+        var model = model
+        model.highlight(.fixGrammar)
+        #expect(model.highlightedAction == .fixGrammar)
+    }
+}
+
+@MainActor
+struct ReadTextPopupStateTests {
+    @Test func theListCanChangeWithoutLosingTheText() {
+        let model = ActionMenuModel(actions: AppAction.readTextActions, translateTitle: "x")
+        var moved = model
+        moved.moveHighlight(by: 1)
+        let state = PopupState.readText("Hello", model)
+        #expect(state.menuModel == model)
+        #expect(state.text == "Hello")
+        #expect(state.replacingMenuModel(moved) == .readText("Hello", moved))
+        #expect(PopupState.loading.replacingMenuModel(moved) == .loading)
+        #expect(PopupState.loading.menuModel == nil)
     }
 }
 

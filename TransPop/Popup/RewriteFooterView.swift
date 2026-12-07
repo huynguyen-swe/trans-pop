@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The row under a rewrite result: Copy and Replace on the left; the change count or
-/// "Show changes" on the right; then the note, if any, with its link.
+/// The row under a rewrite result: Back (results reached from text read in a screen area), Copy and
+/// Replace on the left; the change count or "Show changes" on the right; then the note, if any,
+/// with its link.
 struct RewriteFooterView: View {
     var presentation: RewritePresentation
     /// Fixed width; nil to measure the ideal width.
@@ -12,23 +13,35 @@ struct RewriteFooterView: View {
     var onReplace: () -> Void
     var onToggleChanges: () -> Void
     var onNoteLink: (RewritePresentation.NoteLink) -> Void
+    /// Back to the read text view; nil when the result wasn't reached from it.
+    var onBack: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if presentation.hasChanges {
+            if presentation.hasChanges || onBack != nil {
                 HStack(spacing: 12) {
-                    Button(action: onCopy) { KeyHintLabel(title: "Copy", key: KeyHintLabel.copy) }
-                        .buttonStyle(.link)
-                        .accessibilityLabel("Copy the corrected text")
-                        .accessibilityHint("Command-C")
-                    if canReplace {
+                    if let onBack {
+                        Button(action: onBack) { KeyHintLabel(title: "‹ Back", key: KeyHintLabel.back) }
+                            .buttonStyle(.link)
+                            .accessibilityLabel("Back to the text read from the screen area")
+                            .accessibilityHint("Delete")
+                    }
+                    if presentation.hasChanges {
+                        Button(action: onCopy) { KeyHintLabel(title: "Copy", key: KeyHintLabel.copy) }
+                            .buttonStyle(.link)
+                            .accessibilityLabel("Copy the corrected text")
+                            .accessibilityHint("Command-C")
+                    }
+                    if canReplace, presentation.hasChanges {
                         Button(action: onReplace) { KeyHintLabel(title: "Replace", key: KeyHintLabel.replace) }
                             .buttonStyle(.link)
                             .accessibilityLabel("Replace the selection with the corrected text")
                             .accessibilityHint("Command-R")
                     }
                     Spacer(minLength: 16)
-                    if presentation.canToggleChanges {
+                    if !presentation.hasChanges {
+                        EmptyView()
+                    } else if presentation.canToggleChanges {
                         Button(action: onToggleChanges) {
                             KeyHintLabel(title: presentation.toggleTitle, key: KeyHintLabel.toggleChanges)
                         }
@@ -43,7 +56,7 @@ struct RewriteFooterView: View {
                 }
             }
             if let note = presentation.note {
-                if presentation.hasChanges { Divider() }
+                if presentation.hasChanges || onBack != nil { Divider() }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.text)
                         .foregroundStyle(.secondary)
@@ -71,7 +84,7 @@ struct RewriteFooterView: View {
     }
 
     /// Whether there is anything to show.
-    static func isEmpty(for presentation: RewritePresentation) -> Bool {
-        !presentation.hasChanges && presentation.note == nil
+    var isEmpty: Bool {
+        !presentation.hasChanges && presentation.note == nil && onBack == nil
     }
 }

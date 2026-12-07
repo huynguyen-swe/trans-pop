@@ -30,12 +30,26 @@ final class PopupController {
     /// Whether results offer Replace: true for selected text from the action menu or the menu
     /// bar's grammar items; false for ⌥D and screen areas. Reset when the popup closes.
     var replaceEnabled = false
+    /// Called by Back (⌫ or "‹ Back") on a result reached from text read in a screen area.
+    var onBack: (() -> Void)?
+    /// Whether results, messages and loading states offer Back: true after an action chosen under
+    /// text read from a screen area. Reset when the popup closes.
+    var backEnabled = false
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
     private var focusReturnApp: NSRunningApplication?
 
     var isVisible: Bool { panel.isVisible }
 
-    var isShowingActionMenu: Bool { panel.isVisible && state.menuModel != nil }
+    var isShowingActionMenu: Bool {
+        guard panel.isVisible, case .actionMenu = state else { return false }
+        return true
+    }
+
+    /// The text read from a screen area is shown with its actions ("Select text in screen area").
+    var isShowingReadText: Bool {
+        guard panel.isVisible, case .readText = state else { return false }
+        return true
+    }
 
     /// True when the popup shows a single-word result that has dictionary data.
     var canToggleDictionary: Bool { panel.isVisible && state.word != nil }
@@ -95,6 +109,7 @@ final class PopupController {
     private func hide() {
         focusReturnApp = nil
         replaceEnabled = false
+        backEnabled = false
         speech.stop()
         panel.orderOut(nil)
         removeOutsideClickMonitor()
@@ -102,6 +117,9 @@ final class PopupController {
     }
 
     #if DEBUG
+    /// What the popup shows, for self-tests.
+    var debugState: PopupState? { panel.isVisible ? state : nil }
+
     /// Writes the popup's content to a PNG (layout check without screen recording permission).
     func writeSnapshot(to url: URL) {
         guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
@@ -140,8 +158,17 @@ final class PopupController {
             size = content.applyMenu(ActionMenuView(
                 model: model,
                 onHover: { [weak self] index in self?.updateMenu { $0.highlight(index) } },
-                onChoose: { [weak self] action in self?.onChooseAction?(action) }
+                onChoose: { [weak self] action in self?.choose(action) }
             ))
+        } else if case .readText(let text, let model) = state {
+            size = content.applyReadText(text, maxTextHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
+                ReadTextActionsView(menu: ActionMenuView(
+                    model: model,
+                    onHover: { index in self?.updateMenu { $0.highlight(index) } },
+                    onChoose: { action in self?.choose(action) },
+                    width: width
+                )).erased
+            }
         } else if case .languageList(let chooser) = state {
             size = content.applyLanguageList(LanguageListView(
                 chooser: chooser,
@@ -149,6 +176,7 @@ final class PopupController {
             ))
         } else if case .result(let translation) = state {
             let canReplace = replaceEnabled
+            let onBack = backAction
             size = content.applyTranslation(translation.text, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 TranslationFooterView(
                     width: width,
@@ -156,11 +184,13 @@ final class PopupController {
                     hasDictionary: translation.word != nil,
                     onCopy: { self?.copyResult() },
                     onReplace: { self?.onReplace?(translation.text) },
-                    onDictionary: { self?.toggleDictionary() }
+                    onDictionary: { self?.toggleDictionary() },
+                    onBack: onBack
                 )
             }
         } else if case .rewrite(let presentation) = state {
             let canReplace = replaceEnabled
+            let onBack = backAction
             size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 RewriteFooterView(
                     presentation: presentation,
@@ -169,7 +199,8 @@ final class PopupController {
                     onCopy: { self?.copyResult() },
                     onReplace: { self?.onReplace?(presentation.output) },
                     onToggleChanges: { self?.toggleChanges() },
-                    onNoteLink: { self?.open($0) }
+                    onNoteLink: { self?.open($0) },
+                    onBack: onBack
                 )
             }
         } else {
@@ -196,6 +227,11 @@ final class PopupController {
                 ScreenRecordingPermission.openSystemSettings()
             }
         }
+        if backEnabled, case .message = state {
+            return PopupLink(title: "‹ Back", symbol: "delete.left", accessibilityLabel: "Back to the text read from the screen area") { [weak self] in
+                self?.onBack?()
+            }
+        }
         if case .settingsProblem = state {
             return PopupLink(title: "Open Settings", symbol: "chevron.right", accessibilityLabel: "Open TransPop Settings") { [weak self] in
                 self?.close()
@@ -205,12 +241,22 @@ final class PopupController {
         return nil
     }
 
+    /// Back, for the result footers: nil unless Back is offered.
+    private var backAction: (() -> Void)? {
+        backEnabled ? { [weak self] in self?.onBack?() } : nil
+    }
+
     // MARK: - Action menu
 
-    /// The action menu's keys: a letter runs its item, ↑ ↓ move, Return runs the highlighted one.
+    /// The keys of the action menu and of the list under read text: a letter runs its item, ↑ ↓
+    /// move, Return runs the highlighted one. ⌫ is Back when offered.
     func handleMenuKey(_ event: NSEvent) -> Bool {
         if case .languageList(let chooser) = state {
             return handleLanguageListKey(event, chooser: chooser)
+        }
+        if Int(event.keyCode) == Self.deleteKeyCode, backEnabled, state.menuModel == nil {
+            onBack?()
+            return true
         }
         // Tab: Show changes / Hide changes on a polish result.
         if Int(event.keyCode) == Self.tabKeyCode, !isDictionaryExpanded,
@@ -218,14 +264,14 @@ final class PopupController {
             toggleChanges()
             return true
         }
-        guard case .actionMenu(let model) = state else { return false }
+        guard let model = state.menuModel else { return false }
         let command = model.command(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
                                     shift: event.modifierFlags.contains(.shift))
         switch command {
         case .run(let action):
-            onChooseAction?(action)
+            choose(action)
         case .runHighlighted:
-            if let action = model.highlightedAction { onChooseAction?(action) }
+            if let action = model.highlightedAction { choose(action) }
         case .moveUp:
             updateMenu { $0.moveHighlight(by: -1) }
         case .moveDown:
@@ -249,16 +295,27 @@ final class PopupController {
         return true
     }
 
+    /// Copy is done here (it needs nothing but the text shown); every other action goes to the app.
+    private func choose(_ action: AppAction) {
+        if action == .copyText {
+            copyResult()
+        } else {
+            onChooseAction?(action)
+        }
+    }
+
     private func updateMenu(_ change: (inout ActionMenuModel) -> Void) {
-        guard case .actionMenu(var model) = state else { return }
+        guard var model = state.menuModel else { return }
         change(&model)
-        guard model != (state.menuModel) else { return }
-        state = .actionMenu(model)
+        guard model != state.menuModel else { return }
+        state = state.replacingMenuModel(model)
         layout()
     }
 
     /// Switches a rewrite result between the marked and the clean text.
     static let tabKeyCode = 48
+    /// ⌫: Back to the read text.
+    static let deleteKeyCode = 51
 
     /// ⌘R: Replace, when the result offers it (same as clicking Replace).
     func replaceFromKey() -> Bool {
@@ -281,13 +338,14 @@ final class PopupController {
         layout()
     }
 
-    /// The Copy button: copies the result (the clean rewritten text, or the translation) and
-    /// closes the popup.
+    /// The Copy button: copies the result (the clean rewritten text, or the translation) or the read
+    /// text, and closes the popup.
     private func copyResult() {
         let text: String
         switch state {
         case .rewrite(let presentation): text = presentation.output
         case .result(let translation): text = translation.text
+        case .readText(let readText, _): text = readText
         default: return
         }
         NSPasteboard.general.clearContents()

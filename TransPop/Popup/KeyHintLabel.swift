@@ -21,4 +21,5 @@ struct KeyHintLabel: View {
     static let copy = "⌘C"
     static let replace = "⌘R"
     static let toggleChanges = "⇥"
+    static let back = "⌫"
 }
