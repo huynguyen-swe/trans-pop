@@ -6,7 +6,7 @@ import ApplicationServices
 /// Those switches make browsers and Electron apps build and keep updating a full accessibility
 /// tree for as long as they run, which costs CPU and memory for an occasionally used tool.
 /// Apps that don't expose their selection fall back to the Copy menu item and the pointer anchor.
-struct AXSelectionReader {
+nonisolated struct AXSelectionReader {
     private let log = AppLog(category: "textgrab")
 
     /// The focused UI element of the app, or nil when Accessibility can't reach it.

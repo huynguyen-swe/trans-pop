@@ -6,7 +6,7 @@ import ApplicationServices
 /// Pressing the menu item avoids the held-modifier problem of a synthesized ⌘C or ⌘V:
 /// while the user still holds the hotkey's modifiers, a fake ⌘C can arrive as ⌥⌘C,
 /// which some apps bind to other commands.
-struct EditMenuAction {
+nonisolated struct EditMenuAction {
     enum Lookup {
         /// An enabled item.
         case found(AXUIElement)

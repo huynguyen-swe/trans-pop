@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TransPop
 
@@ -24,5 +25,23 @@ struct SelectionPeekTests {
         #expect(SelectionPeek.unknown.allowsSelectionActions)
         #expect(!SelectionPeek.nothingSelected.allowsSelectionActions)
         #expect(!SelectionPeek.accessibilityNeeded.allowsSelectionActions)
+    }
+}
+
+struct SelectionPeekLimitTests {
+    @Test func aSlowCheckGivesUnknownWithinTheLimit() {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _ in
+            Thread.sleep(forTimeInterval: 1)
+            return .nothingSelected
+        }
+        #expect(peek == .unknown)
+        #expect(clock.now - started < .milliseconds(400))
+    }
+
+    @Test func aQuickCheckGivesItsAnswer() {
+        let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _ in .nothingSelected }
+        #expect(peek == .nothingSelected)
     }
 }

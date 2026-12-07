@@ -102,23 +102,47 @@ final class SelectedTextGrabber: TextGrabber {
         }
     }
 
-    /// How long one Accessibility call may block while the menu bar menu opens, so a busy app
-    /// can't hold the menu up.
-    static let peekTimeout: Float = 0.15
+    /// The longest the menu bar menu waits for `peek()`; past it the items stay enabled (unknown).
+    static let peekLimit: Duration = .milliseconds(150)
+    /// How long one Accessibility call of a check still running in the background may block.
+    nonisolated static let peekCallTimeout: Float = 0.15
 
     /// Accessibility first, then the state of the app's Copy item; never presses Copy or sends ⌘C.
+    /// Takes `peekLimit` at most, whatever the app does.
     func peek() -> SelectionPeek {
         guard AccessibilityPermission.isTrusted else { return .accessibilityNeeded }
         guard let app = NSWorkspace.shared.frontmostApplication else { return .unknown }
         // TransPop itself in front (its Settings window): there is no selection to work on.
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return .nothingSelected }
+        return Self.peek(pid: app.processIdentifier, within: Self.peekLimit)
+    }
 
-        let appElement = Self.accessibleAppElement(pid: app.processIdentifier)
-        appElement.setMessagingTimeout(Self.peekTimeout)
-        if let text = axReader.focusedElement(in: appElement).flatMap(axReader.selectedText(of:)) {
+    /// Runs `check` on a background thread and waits for it `limit` at most, so a busy or hung app
+    /// can't hold the menu up longer (its calls one after another could add up past any per-call
+    /// timeout). A check still running then finishes in the background, each of its calls giving
+    /// up after `peekCallTimeout`, and its answer is dropped.
+    nonisolated static func peek(pid: pid_t, within limit: Duration,
+                                 check: @escaping @Sendable (pid_t) -> SelectionPeek = checkSelection) -> SelectionPeek {
+        let answer = PeekAnswer()
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInteractive).async {
+            answer.set(check(pid))
+            done.signal()
+        }
+        let milliseconds = Int((limit / .milliseconds(1)).rounded(.up))
+        guard done.wait(timeout: .now() + .milliseconds(milliseconds)) == .success else { return .unknown }
+        return answer.value ?? .unknown
+    }
+
+    /// The check itself (any thread): text from Accessibility, else the Copy item's state.
+    nonisolated static func checkSelection(pid: pid_t) -> SelectionPeek {
+        let reader = AXSelectionReader()
+        let appElement = accessibleAppElement(pid: pid)
+        appElement.setMessagingTimeout(peekCallTimeout)
+        if let text = reader.focusedElement(in: appElement).flatMap(reader.selectedText(of:)) {
             return SelectionPeek.decide(selectedText: text, copyItem: .missing)
         }
-        let copyItem: SelectionPeek.CopyItem = switch menuCopy.lookup(in: appElement) {
+        let copyItem: SelectionPeek.CopyItem = switch EditMenuAction.copy.lookup(in: appElement) {
         case .found: .enabled
         case .disabled: .disabled
         case .notFound: .missing
@@ -129,7 +153,7 @@ final class SelectedTextGrabber: TextGrabber {
     /// The app's Accessibility element. For some apps `NSRunningApplication` reports no pid
     /// (Safari on macOS 27 gives -1), so the element built from it is invalid
     /// (`kAXErrorInvalidUIElement`); the system-wide focused application works then.
-    private static func accessibleAppElement(pid: pid_t) -> AXUIElement {
+    nonisolated private static func accessibleAppElement(pid: pid_t) -> AXUIElement {
         let byPID = AXUIElement.application(pid: pid)
         if pid > 0, (try? byPID.rawValue(of: kAXRoleAttribute)) != nil {
             return byPID
@@ -192,4 +216,13 @@ final class SelectedTextGrabber: TextGrabber {
         let onScreen = NSScreen.screens.contains { $0.frame.intersects(converted) }
         return onScreen ? converted : nil
     }
+}
+
+/// The answer of a background check, read by the thread that waits for it.
+private nonisolated final class PeekAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: SelectionPeek?
+
+    func set(_ value: SelectionPeek) { lock.withLock { stored = value } }
+    var value: SelectionPeek? { lock.withLock { stored } }
 }
