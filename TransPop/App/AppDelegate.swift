@@ -856,20 +856,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case nil: "closed"
             }
         }
+        var snapshotIndex = 0
         func step(_ name: String, wait: Duration = .seconds(4)) async {
             try? await Task.sleep(for: wait)
             AppLog.print("[selftest] \(name) → \(describe()); back offered: \(popup.backEnabled)")
+            if let folder = Self.argument(after: "--snapshot-dir") {
+                snapshotIndex += 1
+                popup.writeSnapshot(to: URL(fileURLWithPath: folder).appending(path: "flow-\(snapshotIndex).png"))
+            }
         }
-        readText = "She don't like the weather here."
+        // `--hover`: put the pointer where the list's rows will be before Back, as when Back grows the
+        // popup under a still mouse.
+        func pointAtRows() async {
+            guard CommandLine.arguments.contains("--hover") else { return }
+            let frame = popup.debugFrame
+            let top = (NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY
+            CGWarpMouseCursorPosition(CGPoint(x: frame.minX + 60, y: top + 80))
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        readText = "Maybe we make a deal"
         popup.show(.readText(readText!, ActionMenuModel(actions: AppAction.readTextActions, translateTitle: "x")),
                    anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
         await step("shown", wait: .milliseconds(200))
         run(.translateSelection, source: "selftest")
         await step("D")
+        await pointAtRows()
         popup.onBack?()
         await step("back", wait: .milliseconds(200))
         run(.fixGrammar, source: "selftest")
         await step("G", wait: .seconds(8))
+        await pointAtRows()
         popup.onBack?()
         await step("back", wait: .milliseconds(200))
         run(.translateTo, source: "selftest")

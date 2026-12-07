@@ -119,6 +119,7 @@ final class PopupController {
     #if DEBUG
     /// What the popup shows, for self-tests.
     var debugState: PopupState? { panel.isVisible ? state : nil }
+    var debugFrame: CGRect { panel.frame }
 
     /// Writes the popup's content to a PNG (layout check without screen recording permission).
     func writeSnapshot(to url: URL) {
@@ -140,7 +141,36 @@ final class PopupController {
         layout()
     }
 
+    /// Set while `layout()` runs. A hover in the list can fire while the panel is being resized
+    /// (it grows under a still pointer); its layout then waits until the current one is done.
+    private var isLayingOut = false
+    private var needsLayoutAgain = false
+
     private func layout() {
+        guard !isLayingOut else {
+            needsLayoutAgain = true
+            return
+        }
+        isLayingOut = true
+        defer { isLayingOut = false }
+        repeat {
+            needsLayoutAgain = false
+            layOutOnce()
+        } while needsLayoutAgain
+    }
+
+    /// Where the pointer was at the last layout. A list that appears or grows under a still pointer
+    /// gets a hover without the mouse moving; like macOS menus, only a moved pointer changes the
+    /// highlight (so Back keeps the action just used highlighted).
+    private var pointerAtLayout: CGPoint?
+
+    private func hover(_ index: Int) {
+        guard NSEvent.mouseLocation != pointerAtLayout else { return }
+        updateMenu { $0.highlight(index) }
+    }
+
+    private func layOutOnce() {
+        pointerAtLayout = NSEvent.mouseLocation
         let reference = anchor.referencePoint
         let screen = NSScreen.screens.first { NSMouseInRect(reference, $0.frame, false) } ?? NSScreen.main
         let visibleFrame = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -157,14 +187,14 @@ final class PopupController {
         } else if case .actionMenu(let model) = state {
             size = content.applyMenu(ActionMenuView(
                 model: model,
-                onHover: { [weak self] index in self?.updateMenu { $0.highlight(index) } },
+                onHover: { [weak self] index in self?.hover(index) },
                 onChoose: { [weak self] action in self?.choose(action) }
             ))
         } else if case .readText(let text, let model) = state {
             size = content.applyReadText(text, maxTextHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
                 ReadTextActionsView(menu: ActionMenuView(
                     model: model,
-                    onHover: { index in self?.updateMenu { $0.highlight(index) } },
+                    onHover: { index in self?.hover(index) },
                     onChoose: { action in self?.choose(action) },
                     width: width
                 )).erased

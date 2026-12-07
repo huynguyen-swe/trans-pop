@@ -410,7 +410,7 @@ Select text in screen area   ⇧S
 ```
 
 - Default ⌥E (fallback ⌃⌥E), chosen for being next to ⌥D. On the US layout ⌥E is the dead key for the acute accent; while TransPop holds it, that dead key doesn't work anywhere (the shortcut can be changed in Settings).
-- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open.
+- Keys match the hotkeys (⌥D → D, Shift = screen area). The first enabled item is highlighted; ↑ ↓ move, Return runs it, a key runs its item, Esc closes, clicks and hover work. Any other key is swallowed, so nothing reaches the user's app while the menu is open. Like macOS menus, only a moved pointer changes the highlight: a list that appears or grows under a still pointer keeps its own (found 2026-12-07: Back grew the popup under the pointer and the hover took the highlight).
 - **The selection is grabbed before the menu opens**, and the chosen action reuses it. The menu panel takes key focus to receive keys, so it would catch the simulated ⌘C of the last-resort grab, and a key pressed before it opened would land in the user's document. Accessibility answers at once; the copy paths take up to 200 ms (400 ms in Safari).
 - No selection: the selection items are dimmed under "No text selected", and the screen area items work. Without Accessibility the menu opens the same way.
 - Drawn in the popup panel (`ActionMenuModel` + `ActionMenuView`); the panel's `sendEvent` gives key presses to the menu first. The menu turns into the result popup in place.

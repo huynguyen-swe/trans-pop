@@ -90,6 +90,9 @@ final class PopupContentView: NSView {
     private let dictionaryScroll = NSScrollView()
     /// Footer of a rewrite result (Copy, change count or "Show changes", note).
     private let rewriteFooter = NSHostingView(rootView: AnyView(EmptyView()))
+    /// The action list under text read from a screen area. Its own view: sharing the footer's showed
+    /// it 0 pt tall after Back from a result (the list then covered the text).
+    private let readTextMenu = NSHostingView(rootView: AnyView(EmptyView()))
     /// Gap between a rewrite result's text and its footer.
     static let footerGap: CGFloat = 6
     private var linkAction: (() -> Void)?
@@ -110,6 +113,8 @@ final class PopupContentView: NSView {
         background.addSubview(dictionaryScroll)
         rewriteFooter.isHidden = true
         background.addSubview(rewriteFooter)
+        readTextMenu.isHidden = true
+        background.addSubview(readTextMenu)
     }
 
     @available(*, unavailable)
@@ -121,6 +126,7 @@ final class PopupContentView: NSView {
         linkAction = link?.action
         if let link { configureLink(link) }
         rewriteFooter.isHidden = true
+        readTextMenu.isHidden = true
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
         scrollView.isHidden = false
@@ -182,6 +188,7 @@ final class PopupContentView: NSView {
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = true
         dictionaryHost.rootView = AnyView(EmptyView())
+        readTextMenu.isHidden = true
         scrollView.isHidden = false
         textView.setAccessibilityLabel("Translation")
 
@@ -239,10 +246,14 @@ final class PopupContentView: NSView {
 
         let padding = Self.padding
         let width = max(ActionMenuView.width, ceil(textSize.width) + padding.left + padding.right)
-        rewriteFooter.rootView = menu(width)
-        let menuHeight = ceil(rewriteFooter.fittingSize.height)
-        rewriteFooter.isHidden = false
-        rewriteFooter.frame = NSRect(x: 0, y: 0, width: width, height: menuHeight)
+        rewriteFooter.isHidden = true
+        let list = menu(width)
+        // Measured in a view of its own, so the size never depends on what the shown view was
+        // displaying or doing (it can be in the middle of a hover update).
+        let menuHeight = ceil(NSHostingView(rootView: list).fittingSize.height)
+        readTextMenu.rootView = list
+        readTextMenu.isHidden = false
+        readTextMenu.frame = NSRect(x: 0, y: 0, width: width, height: menuHeight)
 
         let textHeight = ceil(min(textSize.height, maxTextHeight))
         scrollView.hasVerticalScroller = textSize.height > textHeight
@@ -272,6 +283,7 @@ final class PopupContentView: NSView {
     private func applyHosted(_ view: AnyView, maxHeight: CGFloat) -> CGSize {
         linkAction = nil
         rewriteFooter.isHidden = true
+        readTextMenu.isHidden = true
         scrollView.isHidden = true
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = false
