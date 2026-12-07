@@ -31,6 +31,11 @@ final class SettingsWindowController {
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        // Since macOS 14, `activate()` is a request the system may refuse (measured 2026-12-07: refused
+        // when no click led to it, and at times from the menu bar menu); the window was then ordered
+        // front only among TransPop's own windows, behind the app in front. This puts it in front of
+        // every app's windows either way. If the activation was refused it isn't key until clicked.
+        window?.orderFrontRegardless()
     }
 
     private func windowDidResize() {
@@ -56,6 +61,13 @@ final class SettingsWindowController {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// The app owning the first ordinary window on screen, front to back ("TransPop" when Settings is in front).
+    static func frontmostWindowOwner() -> String {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let front = windows.first { ($0[kCGWindowLayer as String] as? Int) == 0 }
+        return front?[kCGWindowOwnerName as String] as? String ?? "none"
     }
 
     private static func firstScrollView(in view: NSView) -> NSScrollView? {

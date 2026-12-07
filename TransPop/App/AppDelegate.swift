@@ -143,6 +143,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
+        // `--selftest-settings-front` opens Settings while another app is active (no click, so macOS may
+        // refuse to activate TransPop) and prints whether the window ended up in front.
+        if CommandLine.arguments.contains("--selftest-settings-front") {
+            Task {
+                openSettings()
+                try? await Task.sleep(for: .seconds(1))
+                AppLog.print("[selftest] TransPop active: \(NSApp.isActive); front window belongs to: \(SettingsWindowController.frontmostWindowOwner())")
+                NSApp.terminate(nil)
+            }
+        }
         // `--selftest-settings [--update-state <name>] --snapshot <png>` opens Settings (scrolled to Updates,
         // in that fixed state, when one is given; see UpdateController.showSample) and saves a picture of it.
         if CommandLine.arguments.contains("--selftest-settings") {
