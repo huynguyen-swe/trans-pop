@@ -244,7 +244,7 @@ Visual rules:
 - Closing: click outside, `Esc`, or pressing the hotkey again with no new selection. No auto-dismiss timer.
 - Quick fade-in (~100 ms), no other animation.
 
-**Settings window** (single pane, grouped form, ~500 pt wide, not resizable). As tall as the form but never taller than the screen it opens on (visible height − 80 pt); the form scrolls beyond that. The height is measured from the form's scroll view, so the window is centered after that first resize and kept fully on screen whenever its height changes (it used to size itself to the whole form and could run off the top of a laptop screen):
+**Settings window** (single pane, grouped form, ~500 pt wide, not resizable). As tall as the form but never taller than the screen it opens on (visible height − 80 pt); the form scrolls beyond that. The height is measured from the form's scroll view, so the window is centered after that first resize and kept fully on screen whenever its height changes (it used to size itself to the whole form and could run off the top of a laptop screen). Opening it always puts it in front of every app's windows (`orderFrontRegardless()` after `NSApp.activate()`): since macOS 14 activation is a request the system may refuse, and Settings then stayed behind the app in front until opened a second time (reported 2026-12-07; `--selftest-settings-front` showed it behind in 2 of 2 runs before the change). When the activation is refused the window isn't key until clicked:
 
 | Section | Row | Control |
 |---|---|---|
