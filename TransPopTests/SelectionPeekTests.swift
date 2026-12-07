@@ -29,7 +29,9 @@ struct SelectionPeekTests {
     }
 }
 
-struct SelectionPeekLimitTests {
+/// Off the main actor: `peek(pid:within:)` blocks its caller up to the limit, which would hold up
+/// the other tests running on the main actor.
+nonisolated struct SelectionPeekLimitTests {
     @Test func aSlowCheckGivesUnknownWithinTheLimit() {
         let clock = ContinuousClock()
         let started = clock.now
