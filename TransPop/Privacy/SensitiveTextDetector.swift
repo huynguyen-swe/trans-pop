@@ -75,12 +75,14 @@ nonisolated struct TokenFormat: Sendable {
 /// Finds passwords, keys and card numbers in a text before it leaves the Mac (plan 6).
 ///
 /// Plain patterns and checksums, no model: a few milliseconds, the same answer every time.
-/// This is the only place in the app that decides what is sensitive. Three ways:
-/// - **Shape**: published token formats, private key blocks, card numbers (Luhn), IBANs (mod 97).
-/// - **Context**: a value after a password, secret, key or token keyword and `:` / `=`, in an
-///   authorization header, or as the password in a URL. A random-looking string with no context
-///   is not flagged: it can't be told from a commit hash (measured, see plan 6).
+/// This is the only place in the app that decides what is sensitive:
+/// - **Formats services publish** ("AKIA…" for AWS), one table.
+/// - **Shapes not tied to a service**: private key blocks, `Authorization: Basic|Bearer` headers,
+///   MongoDB, MySQL and PostgreSQL connection strings with a password.
+/// - **Card numbers** (Luhn) and **IBANs** (mod 97).
 /// - **Concealed copies**: text a password manager marked as concealed is a password.
+/// Values after words such as "password:" and random-looking strings are not flagged (decided
+/// 2026-12-09, see plan 6).
 nonisolated enum SensitiveTextDetector {
     /// Published token formats. Fixed data: a service that adds a format needs a new row here
     /// (and a test in `SensitiveTextDetectorTests`). Only formats with a distinctive prefix or shape.
@@ -150,44 +152,22 @@ nonisolated enum SensitiveTextDetector {
     /// Country code, check digits, then 11–30 letters or digits, single spaces allowed between them.
     private static let ibanCandidate = compile(#"\b[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]){11,30}\b"#)
 
-    // MARK: Context
+    // MARK: Headers and connection strings
 
-    /// Keywords whose value is a password. Fixed data, like `tokenFormats`.
-    static let passwordKeywords = #"pass(?:word|wd)?|pwd|mật khẩu|mat khau"#
-    /// Keywords whose value is a secret key or token.
-    static let secretKeywords =
-        #"secret|(?:api|access|secret|account|private)[ _-]?key|apikey|client[ _-]?secret|(?:auth|access|refresh|api|bearer)?[ _-]?token"#
-
-    /// Where a value may follow a keyword: `:`, `=`, `:=`, `=>`, or a sentence's "is", "was", "là".
-    /// Found first because they are rare; matching the keyword list across the whole text was the
-    /// slow part (4.5 ms of ~12 ms for 20,000 characters, measured 2026-12-09).
-    private static let separator = compile(#"(?::=|=>|[:=])|\s(?:is|was|là)\s"#, caseInsensitive: true)
-
-    /// A keyword ending right before a separator, as the last word of a name (`password`,
-    /// `DB_PASSWORD`, `stripeSecretKey`, `"api_key"`; not `passport`, `bypass` or `password_hash`),
-    /// with an optional quote and spaces after it.
-    private static let keywordBefore = compile(
-        #"(?:(?<![\p{L}0-9])|(?-i:(?<=[a-z])(?=[A-Z])))(?:("# + passwordKeywords + #")|("# + secretKeywords + #"))["']?\s*\z"#,
-        caseInsensitive: true
-    )
-
-    /// How far before a separator the keyword is looked for: the longest keyword with its quote and spaces.
-    private static let keywordWindow = 32
-
-    /// The value right after a separator, with an optional opening quote.
-    private static let valueAfter = compile(#"\s*["'`]?([^\s"'`,;<>(){}\[\]]+)"#)
-
-    /// `Authorization: Bearer …`, `Basic …`, `Token …`.
+    /// `Authorization: Basic …` and `Authorization: Bearer …`.
     private static let authorizationHeader = compile(
-        #"\bauthorization\s*:\s*(?:bearer|basic|token)\s+([^\s"'`,;<>(){}\[\]]+)"#, caseInsensitive: true
+        #"\bauthorization\s*:\s*(?:bearer|basic)\s+([^\s"'`,;<>(){}\[\]]+)"#, caseInsensitive: true
     )
 
-    /// `scheme://user:password@host`: the password. Starts at `://` (the scheme isn't needed, and
-    /// matching it first made this scan 20 times slower). Brackets are syntax
-    /// (`[user[:password]@]host` in manuals), not a credential.
-    private static let urlPassword = compile(#"://[^\s:/@\[\]<>]+:([^\s/@\[\]<>]+)@[^\s/@]+"#)
+    /// `://user:password@host`: the password. The scan starts at `://` (matching the scheme first
+    /// made it 20 times slower); `connectionSchemes` is checked on the text before it. Brackets are
+    /// syntax (`[user[:password]@]host` in manuals), not a credential.
+    private static let urlCredentials = compile(#"://[^\s:/@\[\]<>]+:([^\s/@\[\]<>]+)@[^\s/@]+"#)
 
-    /// The shortest value after a keyword that counts as a secret. Measured, see plan 6 (P1b).
+    /// Database connection strings whose password is flagged (lowercased schemes).
+    static let connectionSchemes = ["mongodb", "mongodb+srv", "mysql", "postgres", "postgresql"]
+
+    /// The shortest header or connection string value that counts as a secret.
     static let minimumValueLength = 6
 
     // MARK: - Finding
@@ -222,31 +202,32 @@ nonisolated enum SensitiveTextDetector {
         return withoutOverlaps(found)
     }
 
-    /// Values a keyword, an authorization header or a URL says are secret.
+    /// Values an authorization header or a database connection string says are secret.
     private static func contextFindings(in text: String, range whole: NSRange) -> [SensitiveFinding] {
         var found: [SensitiveFinding] = []
-        let length = whole.length
-        for separator in separator.matches(in: text, range: whole) {
-            let windowStart = max(0, separator.range.location - keywordWindow)
-            let window = NSRange(location: windowStart, length: separator.range.location - windowStart)
-            // Transparent bounds: the boundary check before the keyword sees the text before the window.
-            guard let keyword = keywordBefore.firstMatch(in: text, options: [.withTransparentBounds], range: window) else { continue }
-            let after = separator.range.location + separator.range.length
-            guard let match = valueAfter.firstMatch(in: text, options: [.anchored],
-                                                    range: NSRange(location: after, length: length - after)),
-                  let value = valueRange(match, group: 1, in: text) else { continue }
-            let isPassword = keyword.range(at: 1).location != NSNotFound
-            found.append(SensitiveFinding(kind: isPassword ? .password : .secret, range: value))
-        }
         for match in authorizationHeader.matches(in: text, range: whole) {
             guard let value = valueRange(match, group: 1, in: text) else { continue }
             found.append(SensitiveFinding(kind: .secret, description: "a sign-in token", label: "sign-in token", range: value))
         }
-        for match in urlPassword.matches(in: text, range: whole) {
-            guard let value = valueRange(match, group: 1, in: text) else { continue }
+        let nsText = text as NSString
+        for match in urlCredentials.matches(in: text, range: whole) {
+            guard hasConnectionScheme(before: match.range.location, in: nsText),
+                  let value = valueRange(match, group: 1, in: text) else { continue }
             found.append(SensitiveFinding(kind: .password, range: value))
         }
         return found
+    }
+
+    /// Whether one of `connectionSchemes` ends right at `location`, as a whole word.
+    private static func hasConnectionScheme(before location: Int, in text: NSString) -> Bool {
+        connectionSchemes.contains { scheme in
+            let length = (scheme as NSString).length
+            guard location >= length,
+                  text.substring(with: NSRange(location: location - length, length: length)).lowercased() == scheme else { return false }
+            guard location > length else { return true }
+            let before = text.substring(with: NSRange(location: location - length - 1, length: 1))
+            return before.rangeOfCharacter(from: .alphanumerics) == nil && before != "+"
+        }
     }
 
     /// The value in `group`, without sentence punctuation at its end, when it looks like a real secret.
@@ -260,7 +241,7 @@ nonisolated enum SensitiveTextDetector {
         return isLikelySecretValue(String(value)) ? range.lowerBound..<end : nil
     }
 
-    /// A value that looks like a real password or key rather than code, a placeholder or a word:
+    /// A header or connection string value that looks real rather than an example, a placeholder or a word:
     /// at least `minimumValueLength` characters of at least two kinds (lower, upper, digit, symbol),
     /// not a template or a mask, not a dotted name or a bare identifier.
     static func isLikelySecretValue(_ value: String) -> Bool {

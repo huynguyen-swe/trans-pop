@@ -146,64 +146,43 @@ nonisolated struct SensitiveTextDetectorTests {
         #expect(kinds("ISO8601 and RFC3339 timestamps") == [])
     }
 
-    // MARK: Context
+    // MARK: Headers and connection strings
 
-    @Test func valuesAfterAKeywordAndASeparator() {
-        let cases: [(text: String, value: String, kind: SensitiveFinding.Kind)] = [
-            ("password: Tr0ub4dor&3", "Tr0ub4dor&3", .password),
-            ("DB_PASSWORD=\"S3cr3t-pa55\"", "S3cr3t-pa55", .password),
-            ("{\"password\": \"hunter2\"}", "hunter2", .password),
-            ("mật khẩu: Hoa-Sen-2026", "Hoa-Sen-2026", .password),
-            ("let apiKey = \"9f86d081884c7d659a2feaa0c55ad015\"", "9f86d081884c7d659a2feaa0c55ad015", .secret),
-            ("export SECRET_KEY=8a1f2c9d7e6b5a4f", "8a1f2c9d7e6b5a4f", .secret),
-            ("stripeSecretKey := \"abc123def456\"", "abc123def456", .secret),
-            ("client_secret: Xy7-Qp2-Lm9", "Xy7-Qp2-Lm9", .secret),
-            ("access_token=Zm9vYmFyYmF6", "Zm9vYmFyYmF6", .secret),
-            ("AccountKey=Ab12Cd34Ef56==;", "Ab12Cd34Ef56==", .secret),
-        ]
-        for (text, value, kind) in cases {
-            #expect(matches(text) == [value], "\(text)")
-            #expect(kinds(text) == [kind], "\(text)")
-        }
-    }
-
-    @Test func plainSentences() {
-        #expect(matches("By the way, my password is hunter2.") == ["hunter2"])
-        #expect(matches("Mật khẩu là Hoa-Sen-2026 nhé") == ["Hoa-Sen-2026"])
-        #expect(matches("The password is required and the token is expired.") == [])
-    }
-
-    @Test func authorizationHeadersAndURLs() {
+    @Test func authorizationHeaders() {
         #expect(matches("-H 'Authorization: Basic dXNlcjpwYXNz'") == ["dXNlcjpwYXNz"])
         #expect(labels("Authorization: Bearer 8a1f2c9d7e6b5a4f3e2d") == ["sign-in token"])
+        #expect(labels("authorization: bearer 8a1f2c9d7e6b5a4f3e2d") == ["sign-in token"])
+        #expect(labels("Authorization: Bearer ${TOKEN}") == [])
+        #expect(labels("Authorization: Bearer sk-proj-•••••3f9a") == [])
+        #expect(labels("Authorization: Digest username=\"Mufasa\"") == [])
+    }
+
+    @Test func databaseConnectionStrings() {
         #expect(matches("postgres://admin:S3cr3t-pa55@db.internal:5432/app") == ["S3cr3t-pa55"])
-        #expect(kinds("mongodb://app:Pa55w0rd@cluster0.example.net") == [.password])
+        #expect(matches("postgresql://app:Pa55w0rd@localhost/db") == ["Pa55w0rd"])
+        #expect(kinds("mongodb+srv://app:Pa55w0rd@cluster0.example.net") == [.password])
+        #expect(kinds("MYSQL://root:Pa55w0rd@127.0.0.1:3306") == [.password])
+        // Example passwords and syntax in manuals.
+        #expect(labels("postgres://user:password@localhost/db") == [])
+        #expect(labels("[protocol://][user[:password]@]proxyhost[:port]") == [])
+        // Other schemes are not connection strings GitHub-style detection covers.
+        #expect(labels("redis://default:Pa55w0rd@cache:6379 and https://bob:Pa55w0rd@example.com") == [])
+        #expect(labels("notpostgres://app:Pa55w0rd@host") == [])
     }
 
-    @Test func aKnownFormatWinsOverContext() {
-        let key = fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789")
-        #expect(labels("aws_access_key_id = \(key)") == ["AWS key"])
+    @Test func aKnownFormatWinsOverAHeader() {
+        let token = fake("ghp_", 36)
+        #expect(labels("Authorization: Bearer \(token)") == ["GitHub token"])
     }
 
-    @Test func namesCodeAndExamplesAreNotValues() {
+    @Test func wordsLikePasswordAloneFlagNothing() {
         let texts = [
-            "password: required", "token: Each request needs a token.", "Password: Enter your password.",
-            "let token = placeholder(hidden.count)", "apiKey = State(initialValue: key)", "token = config.token",
-            "password = newPassword", "password = NewPassword", "password = DEFAULT_PASSWORD", "kind: isPassword ? .password : .secret",
-            "API_KEY=${API_KEY}", "TOKEN=$GITHUB_TOKEN", "password: {{ password }}", "password=%s", "password: <your-password>",
-            "password: ********", "Bearer sk-proj-•••••3f9a", "postgres://user:password@localhost/db",
-            "[protocol://][user[:password]@]proxyhost[:port]", "passport: X12345678", "bypass=abc123def",
-            "password_hash: 5f4dcc3b5aa765d61d8327deb882cf99",
+            "password: Tr0ub4dor&3", "DB_PASSWORD=\"S3cr3t-pa55\"", "let apiKey = \"9f86d081884c7d659a2feaa0c55ad015\"",
+            "mật khẩu là Hoa-Sen-2026", "My password is hunter2.", "client_secret: Xy7-Qp2-Lm9",
         ]
         for text in texts {
             #expect(labels(text) == [], "\(text)")
         }
-    }
-
-    @Test func shortValuesAreNot() {
-        #expect(SensitiveTextDetector.minimumValueLength == 6)
-        #expect(labels("password: ab1") == [])
-        #expect(labels("password: abc123") == ["password"])
     }
 
     // MARK: Concealed copies
