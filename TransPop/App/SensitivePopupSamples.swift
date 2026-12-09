@@ -5,7 +5,7 @@ import Foundation
 /// (plan 6), so the warning and the results of flagged text can be checked without sending anything.
 /// The keys and tokens are made up.
 enum SensitivePopupSamples {
-    static let names = ["translate", "no-apple", "polish", "only-secret", "failed", "hidden-result", "rewrite-result"]
+    static let names = ["translate", "moved", "no-apple", "polish", "only-secret", "failed", "hidden-result", "rewrite-result"]
 
     static let request = "Send the key in the header: Authorization: Bearer sk-" + "proj-AbCdEfGhIjKlMnOpQrSt3f9a and then call the API."
     static let grammarRequest = "My password are hunter2, and the AWS key is AKIA" + "IOSFODNN7EXAMPLE, dont share it."
@@ -17,6 +17,10 @@ enum SensitivePopupSamples {
         switch name {
         case "translate":
             return (.sensitive(translatePrompt), nil)
+        case "moved":
+            var moved = translatePrompt
+            moved.moveHighlight(by: 1)
+            return (.sensitive(moved), nil)
         case "no-apple":
             return (.sensitive(SensitivePrompt.make(work: .translate, text: request, findings: findings, destination: "Google",
                                                     onThisMacAvailable: false, languagePair: "English → Khmer")), nil)

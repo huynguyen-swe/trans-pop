@@ -510,12 +510,13 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 
 | Key | Translation | Fix grammar / Polish (custom LLM) |
 |---|---|---|
-| ↩ | Translate on this Mac (Apple) | Fix grammar / Polish on this Mac (Apple Intelligence); without it, "Fix spelling only on this Mac" |
+| ↩ (where the highlight starts) | Translate on this Mac (Apple) | Fix grammar / Polish on this Mac (Apple Intelligence); without it, "Fix spelling only on this Mac" |
 | ⌘↩ | Hide it and translate with Google | Hide it and fix grammar / polish with ‹LLM host› |
 | ⇧⌘↩ | Translate with Google anyway | Fix grammar / Polish with ‹LLM host› anyway |
 
 - A choice that can't run is dimmed with a short reason right under it: "Apple can't translate ‹English → Khmer›", "Apple Intelligence isn't available" (Polish), "The whole text is the ‹card number›" (nothing left to hide around). Titles stay on one line; a long host is shortened in the middle.
-- ↑ ↓ and the pointer (only when it moves, as in the action menu) move the highlight over the choices that can run; Return runs the highlighted one; ⌘↩ and ⇧⌘↩ run theirs directly. The highlight starts on "on this Mac" when it can run, else on nothing, so Return never sends text unless the user moved there.
+- ↑ ↓ and the pointer (only when it moves, as in the action menu) move the highlight over the choices that can run; Return runs the highlighted one, and ↩ is shown on that row; ⌘↩ and ⇧⌘↩ run theirs directly and are shown on them otherwise ("on this Mac" has no key of its own). The highlight starts on "on this Mac" when it can run, else on nothing, so Return never sends text unless the user moved there.
+- Gray text in the warning uses the system's secondary and tertiary label colors resolved to plain RGB (`PopupGray`): SwiftUI's `.secondary` is drawn vibrant on the popup's material and came out nearly black over dark windows (seen live 2026-12-09).
 - Esc closes; ⌫ goes back to text read from a screen area; ⌘C copies nothing. No remembered choice: every flagged text asks again.
 - A failed choice shows the warning again with a warning sign on a light red circle, the reason as the title, what happened to the text under it ("Nothing was sent. …", "The API key was never sent."), and the other choices.
 

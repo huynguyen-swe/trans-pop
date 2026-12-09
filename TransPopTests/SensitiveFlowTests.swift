@@ -18,7 +18,7 @@ struct SensitivePromptTests {
         #expect(prompt.options.map(\.title) == ["Translate on this Mac", "Hide it and translate with Google", "Translate with Google anyway"])
         #expect(prompt.options.allSatisfy { $0.isEnabled })
         #expect(prompt.options.allSatisfy { $0.note == nil })
-        #expect(SensitiveChoice.allCases.map(\.keyLabel) == ["↩", "⌘↩", "⇧⌘↩"])
+        #expect(SensitiveChoice.allCases.map(\.directKeyLabel) == [nil, "⌘↩", "⇧⌘↩"])
     }
 
     @Test func rewriteChoicesNameTheLLMHost() {

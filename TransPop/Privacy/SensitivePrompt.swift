@@ -9,14 +9,18 @@ nonisolated enum SensitiveChoice: CaseIterable, Sendable {
     /// ⇧⌘↩: send it as it is.
     case sendAnyway
 
-    /// The key hint shown next to the choice.
-    var keyLabel: String {
+    /// The shortcut that runs this choice wherever the highlight is; "on this Mac" has none (it is
+    /// where the highlight starts, so Return runs it).
+    var directKeyLabel: String? {
         switch self {
-        case .onThisMac: "↩"
+        case .onThisMac: nil
         case .hideAndSend: "⌘↩"
         case .sendAnyway: "⇧⌘↩"
         }
     }
+
+    /// Shown on the highlighted choice: Return runs it.
+    static let returnKeyLabel = "↩"
 }
 
 /// The work waiting on the user's choice.
