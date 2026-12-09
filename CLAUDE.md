@@ -12,7 +12,7 @@ macOS menu bar app: select text, press ⌥D, a popup shows the translation (dict
 
 ## plans/
 
-Plans for upcoming features, one Markdown file each. `plans/README.md` lists every plan with its number, a one-line summary and its status: read only that file to know where things stand, and open a plan file only when working on that feature.
+Plans for upcoming features, one Markdown file each. `plans/README.md` lists every plan with its number, a one-line summary, its status and a short note (such as ideas the plan leaves for later): read only that file to know where things stand, and open a plan file only when working on that feature.
 
 - Update the plan's status in `plans/README.md` before starting work on it and again after each milestone lands.
 - Follow the plan's milestones. When a feature ships, move the decisions that still apply into `DESIGN.md` and mark the plan `done`.
