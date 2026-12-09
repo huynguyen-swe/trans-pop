@@ -10,6 +10,10 @@ nonisolated enum TextPreprocessor {
         let normalized = raw
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
+            // Unicode's own separators, which some apps put in text: a paragraph separator is a
+            // paragraph break, a line separator a line break. translate-pa turns both into spaces.
+            .replacingOccurrences(of: "\u{2029}", with: "\n\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return nil }
 

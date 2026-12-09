@@ -35,6 +35,12 @@ struct TextPreprocessorTests {
         #expect(TextPreprocessor.prepare("one\r\ntwo") == "one two")
     }
 
+    @Test func readsUnicodeSeparatorsAsLineBreaks() {
+        #expect(TextPreprocessor.prepare("Steps:\u{2028}1. Open the app.\u{2028}2. Press the key.\u{2029}Then wait.")
+                == "Steps:\n1. Open the app.\n2. Press the key.\n\nThen wait.")
+        #expect(TextPreprocessor.prepare("A wrapped\u{2028}line.") == "A wrapped line.")
+    }
+
     @Test func collapsesRepeatedSpaces() {
         #expect(TextPreprocessor.prepare("a   b") == "a b")
     }

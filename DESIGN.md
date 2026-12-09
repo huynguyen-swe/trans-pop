@@ -195,6 +195,7 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 ### 3. Text preprocessing
 
 - Trim whitespace; ignore empty results.
+- Line breaks: `\r\n` and `\r` become `\n`; Unicode's paragraph separator (U+2029) becomes a paragraph break (`\n\n`) and its line separator (U+2028) a line break (`\n`). gtx kept those two as they were, but `translate-pa` turns them into spaces, so a list sent with them came back on one line (2026-12-10).
 - **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, and re-join hyphenated words split across lines.
 - Text up to 20,000 characters; above 4,500 it is translated in pieces split on paragraph/sentence boundaries (`TextChunker`, `NLTokenizer(unit: .sentence)`).
 
