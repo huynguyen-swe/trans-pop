@@ -979,8 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trace.discard()
         } catch {
             trace.add("Failed: \(error.localizedDescription)")
-            var reason = error.localizedDescription
-            if choice == .onThisMac { reason += " Nothing was sent." }
+            let reason = error.localizedDescription
             guard let prompt = pending.prompt else {
                 popup.update(Self.isSettingsProblem(error) ? .settingsProblem(error.localizedDescription) : .message(error.localizedDescription))
                 return

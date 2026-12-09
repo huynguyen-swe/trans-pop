@@ -13,27 +13,36 @@ struct SensitivePromptView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "lock")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(prompt.message)
-                        .font(.system(size: 13))
+            HStack(alignment: .top, spacing: 10) {
+                badge
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(prompt.title)
+                        .font(.system(size: 13, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                if let excerpt = prompt.excerpt {
-                    Text(excerpt)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = prompt.detail {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let excerpt = prompt.excerpt, !prompt.isProblem {
+                        // The user's own text, set apart from the app's words.
+                        Text(excerpt)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(.quaternary.opacity(0.6)))
+                            .padding(.top, 4)
+                    }
                 }
             }
             .padding(.horizontal, 9)
-            .padding(.top, 5)
-            .padding(.bottom, 6)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
 
             ForEach(Array(prompt.options.enumerated()), id: \.offset) { _, option in
                 row(option)
@@ -65,6 +74,17 @@ struct SensitivePromptView: View {
         .padding(5)
         .frame(width: Self.width, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    /// A lock on a light orange circle; a warning sign on a light red one after a choice failed.
+    private var badge: some View {
+        let tint: Color = prompt.isProblem ? .red : .orange
+        return Image(systemName: prompt.isProblem ? "exclamationmark.triangle" : "lock")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(tint.opacity(0.15)))
+            .accessibilityHidden(true)
     }
 
     /// Return runs "on this Mac" only; when that isn't offered, nothing is highlighted.

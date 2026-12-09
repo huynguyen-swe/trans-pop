@@ -29,7 +29,7 @@ enum SensitivePopupSamples {
             return (.sensitive(SensitivePrompt.make(work: .translate, text: secret, findings: SensitiveTextDetector.findings(in: secret),
                                                     destination: "Google", onThisMacAvailable: true)), nil)
         case "failed":
-            let reason = TranslationError.engineUnavailable.localizedDescription + " Nothing was sent."
+            let reason = TranslationError.engineUnavailable.localizedDescription
             return (.sensitive(translatePrompt.afterFailure(of: .onThisMac, reason: reason)), nil)
         case "hidden-result":
             let key = String(request[findings[0].range])

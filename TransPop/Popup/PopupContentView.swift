@@ -39,7 +39,7 @@ enum PopupState: Equatable {
         case .result(let translation): translation.text
         case .rewrite(let presentation): presentation.output
         case .actionMenu, .languageList: ""
-        case .sensitive(let prompt): prompt.message
+        case .sensitive(let prompt): prompt.title
         case .readText(let text, _): text
         case .settingsProblem(let text): text
         case .message(let text): text

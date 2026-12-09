@@ -34,13 +34,21 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         var isEnabled: Bool
     }
 
-    /// "This text looks like it contains an API key." or, after a choice failed, what happened.
-    var message: String
+    /// In bold: "Looks like an API key", or, after a choice failed, why.
+    var title: String
+    /// Under the title: "Nothing has been sent yet.", or what happened to the text after a failure.
+    var detail: String?
+    /// A choice failed: shown with a warning sign instead of the lock.
+    var isProblem = false
     /// A short piece of the text around the first finding, the secret itself mostly hidden.
     var excerpt: String?
     var options: [Option]
     /// Why a choice is dimmed, under the list.
     var notes: [String]
+    /// "an API key" (see `descriptionPhrase`), for the texts after a failure.
+    var found: String
+    /// "API key" (see `kindsPhrase`).
+    var kinds: String
 
     func option(_ choice: SensitiveChoice) -> Option? {
         options.first { $0.choice == choice && $0.isEnabled }
@@ -79,22 +87,33 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         case .fixGrammar: "Fix grammar with \(destination) anyway"
         case .polish: "Polish with \(destination) anyway"
         }
+        let found = Self.descriptionPhrase(findings)
         return SensitivePrompt(
-            message: "This text looks like it contains \(Self.descriptionPhrase(findings)).",
+            title: "Looks like \(found)",
+            detail: "Nothing has been sent yet.",
             excerpt: findings.first.map { excerpt(of: text, around: $0) },
             options: [
                 Option(choice: .onThisMac, title: onThisMacTitle, isEnabled: onThisMacEnabled),
                 Option(choice: .hideAndSend, title: "Hide it and send", isEnabled: hideEnabled),
                 Option(choice: .sendAnyway, title: anywayTitle, isEnabled: true),
             ],
-            notes: notes
+            notes: notes,
+            found: found,
+            kinds: kinds
         )
     }
 
-    /// The same prompt after `failed` didn't work: says why, and leaves that choice out.
+    /// The same prompt after `failed` didn't work: says why and what happened to the text, and
+    /// leaves that choice out.
     func afterFailure(of failed: SensitiveChoice, reason: String) -> SensitivePrompt {
         var prompt = self
-        prompt.message = reason
+        prompt.title = reason
+        prompt.isProblem = true
+        prompt.detail = switch failed {
+        case .onThisMac: "Nothing was sent. The text still looks like it contains \(found)."
+        case .hideAndSend: "The \(kinds) was never sent."
+        case .sendAnyway: nil
+        }
         prompt.options = options.filter { $0.choice != failed }
         prompt.notes = []
         return prompt

@@ -12,7 +12,9 @@ struct SensitivePromptTests {
     @Test func translationChoicesNameTheActionAndTheDestination() {
         let prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings,
                                           destination: "Google", onThisMacAvailable: true)
-        #expect(prompt.message == "This text looks like it contains an AWS key.")
+        #expect(prompt.title == "Looks like an AWS key")
+        #expect(prompt.detail == "Nothing has been sent yet.")
+        #expect(!prompt.isProblem)
         #expect(prompt.options.map(\.title) == ["Translate on this Mac", "Hide it and send", "Translate with Google anyway"])
         #expect(prompt.options.allSatisfy { $0.isEnabled })
         #expect(prompt.notes.isEmpty)
@@ -54,9 +56,16 @@ struct SensitivePromptTests {
     @Test func afterAFailureTheFailedChoiceIsGone() {
         let prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings, destination: "Google",
                                           onThisMacAvailable: true)
-            .afterFailure(of: .onThisMac, reason: "Apple couldn't translate this text. Nothing was sent.")
-        #expect(prompt.message == "Apple couldn't translate this text. Nothing was sent.")
+            .afterFailure(of: .onThisMac, reason: "Apple couldn't translate this text.")
+        #expect(prompt.title == "Apple couldn't translate this text.")
+        #expect(prompt.detail == "Nothing was sent. The text still looks like it contains an AWS key.")
+        #expect(prompt.isProblem)
         #expect(prompt.options.map(\.choice) == [.hideAndSend, .sendAnyway])
+        let hidden = SensitivePrompt.make(work: .translate, text: text, findings: findings, destination: "Google",
+                                          onThisMacAvailable: true)
+            .afterFailure(of: .hideAndSend, reason: "You're offline.")
+        #expect(hidden.detail == "The AWS key was never sent.")
+        #expect(hidden.options.map(\.choice) == [.onThisMac, .sendAnyway])
     }
 
     @Test func severalKindsAreListed() {
