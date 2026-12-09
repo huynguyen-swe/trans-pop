@@ -94,14 +94,15 @@ struct SensitivePromptView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// A lock on a light orange circle; a warning sign on a light red one after a choice failed.
+    /// A white lock on a solid orange circle; a white warning sign on a solid red one after a choice
+    /// failed. Solid, because a light tint vanished into the popup's gray material (seen live 2026-12-09).
     private var badge: some View {
         let tint: Color = prompt.isProblem ? .red : .orange
-        return Image(systemName: prompt.isProblem ? "exclamationmark.triangle" : "lock")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(tint)
+        return Image(systemName: prompt.isProblem ? "exclamationmark.triangle.fill" : "lock.fill")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
             .frame(width: 28, height: 28)
-            .background(Circle().fill(tint.opacity(0.15)))
+            .background(Circle().fill(tint))
             .accessibilityHidden(true)
     }
 
