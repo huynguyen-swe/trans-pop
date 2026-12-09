@@ -133,10 +133,34 @@
           </div>
         </div>
 
+        <div class="frow">
+          <div class="visual menu-visual" aria-hidden="true">
+            <div class="menu warn">
+              <div class="warn-head">
+                <span class="badge"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13.5v-5A1.5 1.5 0 0 1 4.5 7H5Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"/></svg></span>
+                <div>
+                  <b>Looks like an API key</b>
+                  <span>Nothing has been sent yet.</span>
+                  <code>Bearer sk-p•••••3f9a and then…</code>
+                </div>
+              </div>
+              <div class="sep"></div>
+              <div class="group">Choose what to do</div>
+              <div class="item on"><span>Translate on this Mac</span><kbd>↩</kbd></div>
+              <div class="item"><span>Hide it and translate with Google</span><kbd>⌘↩</kbd></div>
+              <div class="item"><span>Translate with Google anyway</span><kbd>⇧⌘↩</kbd></div>
+            </div>
+          </div>
+          <div>
+            <h3>Secrets stay on your Mac</h3>
+            <p>Before anything goes to Google or your own LLM, TransPop checks the text on your Mac for API keys and tokens, private keys, sign-in headers, database passwords, card numbers and passwords copied from a password manager. If it finds one, nothing is sent until you choose: translate on this Mac, hide it and send the rest, or send it anyway.</p>
+          </div>
+        </div>
+
         <ul class="grid4">
           <li><span class="ic"></span><b>33 languages</b>Or detect the language automatically.</li>
           <li><span class="ic"></span><b>Two engines</b>Google and Apple, with automatic fallback.</li>
-          <li><span class="ic"></span><b>Private by default</b>Grammar and screen text stay on your Mac.</li>
+          <li><span class="ic"></span><b>Private by default</b>Grammar, screen text and secrets stay on your Mac.</li>
           <li><span class="ic"></span><b>Tiny and native</b>Apple frameworks only, no third-party code.</li>
         </ul>
       </div>
@@ -164,6 +188,7 @@
           <li>With the Apple engine and its language models installed, text never leaves your Mac.</li>
           <li>With the Google engine, the selected text is sent to Google for translation.</li>
           <li>Fix grammar and polish with Apple Intelligence run on the Mac. With your own LLM service, the text goes only to the server you set.</li>
+          <li>Keys, sign-in tokens, card numbers and passwords copied from a password manager are found on your Mac before anything is sent, and nothing goes out until you choose. Passwords written as plain words aren't detected.</li>
         </ul>
       </div>
     </section>
