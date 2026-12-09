@@ -154,7 +154,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
 ### Engines and privacy
 
-- **Google** uses the unofficial `translate.google.com/translate_a/single?client=gtx` endpoint (no API key). It can rate-limit or change without notice; personal use only. The selected text is sent to Google.
+- **Google** uses the unofficial endpoint of Google's own Translate browser extension (`translate-pa.googleapis.com`, with the key the extension ships with), which runs a newer model than the key-less endpoint, and falls back to the key-less `translate_a/single?client=gtx` endpoint when it fails. Both can rate-limit, change or stop working without notice, and the key is Google's, not TransPop's; personal use only. The selected text is sent to Google.
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
@@ -171,7 +171,7 @@ TransPop/
   Capture/      screen-area overlay, capture, text recognition, Screen Recording permission
   Trigger/      global hotkey and shortcut model
   TextGrab/     reading the selection, clipboard backup/restore, text cleanup
-  Translate/    engines, direction rules, language detection, chunking, cache
+  Translate/    engines (Google/: the Google engine and its endpoints), direction rules, language detection, chunking, cache
   Popup/        popup panel, placement, dictionary view, speech
   Privacy/      sensitive text check, hiding and restoring, the warning's model
   Settings/     settings model, Settings window, language picker, shortcut recorder
@@ -196,7 +196,7 @@ Debug builds also accept launch arguments for checks without selecting text, e.g
 - Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
 - Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
 - Screen areas: Vision sometimes misreads Vietnamese letters with a horn (ư, ơ); Google usually still translates the sentence correctly. Greek, Hebrew, Hungarian, Khmer, Lao and Filipino can't be read from the screen. The very first ⌥⇧D on a Mac can take 10–30 seconds while Vision prepares its model, once.
-- Requests to the Google endpoint use TLS 1.2: in November 2026 Google answered TLS 1.3 requests from app bundles with HTTP 429 (see DESIGN.md).
+- Requests to the Google endpoints use TLS 1.2: in November 2026 Google answered TLS 1.3 requests from app bundles with HTTP 429 (see DESIGN.md).
 
 ## License
 

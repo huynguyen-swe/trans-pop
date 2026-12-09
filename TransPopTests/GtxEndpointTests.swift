@@ -59,11 +59,11 @@ enum GtxFixtures {
     """
 }
 
-struct GoogleGtxTranslatorTests {
+struct GtxEndpointTests {
     // MARK: Request
 
     @Test func sendsTextInFormEncodedPostBody() throws {
-        let request = GoogleGtxTranslator.makeRequest(text: "C++ & Rust", from: "auto", to: "vi", timeout: 6)
+        let request = GtxEndpoint.makeRequest(text: "C++ & Rust", from: "auto", to: "vi", timeout: 6)
         #expect(request.httpMethod == "POST")
         #expect(String(data: try #require(request.httpBody), encoding: .utf8) == "q=C%2B%2B%20%26%20Rust")
         #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Mozilla/5.0") == true)
@@ -79,7 +79,7 @@ struct GoogleGtxTranslatorTests {
     }
 
     @Test func singleWordAlsoRequestsDictionaryData() throws {
-        let request = GoogleGtxTranslator.makeRequest(text: "run", from: "en", to: "vi", timeout: 6)
+        let request = GtxEndpoint.makeRequest(text: "run", from: "en", to: "vi", timeout: 6)
         let url = try #require(request.url)
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         for dt in ["t", "bd", "md", "ex", "rm"] {
@@ -89,21 +89,21 @@ struct GoogleGtxTranslatorTests {
     }
 
     @Test func encodesVietnameseAndReservedCharacters() {
-        #expect(GoogleGtxTranslator.formEncode("chạy = a+b?") == "ch%E1%BA%A1y%20%3D%20a%2Bb%3F")
+        #expect(GoogleHTTP.formEncode("chạy = a+b?") == "ch%E1%BA%A1y%20%3D%20a%2Bb%3F")
     }
 
     @Test func detectsSingleWords() {
-        #expect(GoogleGtxTranslator.isSingleWord("hello"))
-        #expect(GoogleGtxTranslator.isSingleWord("  chạy \n"))
-        #expect(!GoogleGtxTranslator.isSingleWord("hello world"))
-        #expect(!GoogleGtxTranslator.isSingleWord("123"))
-        #expect(!GoogleGtxTranslator.isSingleWord(String(repeating: "a", count: 41)))
+        #expect(GoogleEngine.isSingleWord("hello"))
+        #expect(GoogleEngine.isSingleWord("  chạy \n"))
+        #expect(!GoogleEngine.isSingleWord("hello world"))
+        #expect(!GoogleEngine.isSingleWord("123"))
+        #expect(!GoogleEngine.isSingleWord(String(repeating: "a", count: 41)))
     }
 
     // MARK: Parsing
 
     @Test func joinsSentencesAndReportsSource() async throws {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: GtxFixtures.sentences))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: GtxFixtures.sentences))
         let translation = try await translator.translate("C++ & Rust: fast. Hello world.", from: "auto", to: "vi")
         #expect(translation.text == "C++ & Rust: nhanh. Xin chào thế giới.")
         #expect(translation.detectedSource == "en")
@@ -111,7 +111,7 @@ struct GoogleGtxTranslatorTests {
     }
 
     @Test func parsesDictionaryDataForAWord() async throws {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: GtxFixtures.word))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: GtxFixtures.word))
         let translation = try await translator.translate("run", from: "en", to: "vi")
         // The phonetic element has no `trans` and must not leak into the text.
         #expect(translation.text == "chạy")
@@ -127,48 +127,30 @@ struct GoogleGtxTranslatorTests {
     }
 
     @Test func wordWithoutDictionaryDataHasNoWordInfo() async throws {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: GtxFixtures.wordWithoutDictionary))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: GtxFixtures.wordWithoutDictionary))
         let translation = try await translator.translate("hello", from: "en", to: "vi")
         #expect(translation.text == "Xin chào")
         #expect(translation.word == nil)
     }
 
-    @Test func capitalizedWordGetsPhoneticsFromLowercaseLookup() async throws {
-        let client = RoutingHTTPClient { request in
-            let body = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
-            if body == "q=floor" { return #"{"sentences":[{"src_translit":"flôr"}],"src":"en"}"# }
-            return #"{"sentences":[{"trans":"Sàn nhà","orig":"Floor"}],"dict":[{"pos":"danh từ","entry":[{"word":"sàn nhà","reverse_translation":["floor"]}]}],"src":"en"}"#
-        }
-        let translation = try await GoogleGtxTranslator(client: client).translate("Floor", from: "auto", to: "vi")
-        #expect(translation.text == "Sàn nhà")
-        #expect(translation.word?.phonetic == "flôr")
-        #expect(client.requestBodies == ["q=Floor", "q=floor"])
-    }
-
-    @Test func lowercaseWordNeedsOnlyOneRequest() async throws {
-        let client = RoutingHTTPClient { _ in GtxFixtures.word }
-        _ = try await GoogleGtxTranslator(client: client).translate("run", from: "en", to: "vi")
-        #expect(client.requestBodies == ["q=run"])
-    }
-
     // MARK: Errors
 
     @Test func captchaPageMeansRateLimited() async {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: GtxFixtures.captcha))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: GtxFixtures.captcha))
         await #expect(throws: TranslationError.rateLimited) {
             try await translator.translate("hello", from: "en", to: "vi")
         }
     }
 
     @Test func status429MeansRateLimited() async {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: "", status: 429))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: "", status: 429))
         await #expect(throws: TranslationError.rateLimited) {
             try await translator.translate("hello", from: "en", to: "vi")
         }
     }
 
     @Test func otherHTTPErrorsAreReported() async {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(body: "", status: 503))
+        let translator = GtxEndpoint(client: StubHTTPClient(body: "", status: 503))
         await #expect(throws: TranslationError.httpStatus(503)) {
             try await translator.translate("hello", from: "en", to: "vi")
         }
@@ -176,7 +158,7 @@ struct GoogleGtxTranslatorTests {
 
     @Test func unexpectedJSONIsReported() async {
         for body in [#"[[["Xin chào","hello"]]]"#, #"{"sentences":[]}"#, "not json"] {
-            let translator = GoogleGtxTranslator(client: StubHTTPClient(body: body))
+            let translator = GtxEndpoint(client: StubHTTPClient(body: body))
             await #expect(throws: TranslationError.unexpectedResponse) {
                 try await translator.translate("hello", from: "en", to: "vi")
             }
@@ -190,7 +172,7 @@ struct GoogleGtxTranslatorTests {
             (.cannotFindHost, .networkFailure),
         ]
         for (code, expected) in cases {
-            let translator = GoogleGtxTranslator(client: StubHTTPClient(error: code))
+            let translator = GtxEndpoint(client: StubHTTPClient(error: code))
             await #expect(throws: expected) {
                 try await translator.translate("hello", from: "en", to: "vi")
             }
@@ -198,7 +180,7 @@ struct GoogleGtxTranslatorTests {
     }
 
     @Test func cancellationIsNotReportedAsAnError() async {
-        let translator = GoogleGtxTranslator(client: StubHTTPClient(error: .cancelled))
+        let translator = GtxEndpoint(client: StubHTTPClient(error: .cancelled))
         await #expect(throws: CancellationError.self) {
             try await translator.translate("hello", from: "en", to: "vi")
         }

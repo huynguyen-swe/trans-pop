@@ -25,10 +25,10 @@ struct GoogleSpeech {
     }
 
     static func makeRequest(text: String, language: String, timeout: TimeInterval) -> URLRequest {
-        // `q` is percent-encoded by hand so "+" and "&" survive (see GoogleGtxTranslator.formEncode).
-        let query = "ie=UTF-8&client=gtx&tl=\(GoogleGtxTranslator.formEncode(language))&q=\(GoogleGtxTranslator.formEncode(text))"
+        // `q` is percent-encoded by hand so "+" and "&" survive (see GoogleHTTP.formEncode).
+        let query = "ie=UTF-8&client=gtx&tl=\(GoogleHTTP.formEncode(language))&q=\(GoogleHTTP.formEncode(text))"
         var request = URLRequest(url: URL(string: "\(endpoint.absoluteString)?\(query)")!, timeoutInterval: timeout)
-        request.setValue(GoogleGtxTranslator.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(GoogleHTTP.userAgent, forHTTPHeaderField: "User-Agent")
         return request
     }
 }

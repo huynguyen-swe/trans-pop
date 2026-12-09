@@ -195,6 +195,7 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 ### 3. Text preprocessing
 
 - Trim whitespace; ignore empty results.
+- Line breaks: `\r\n` and `\r` become `\n`; Unicode's paragraph separator (U+2029) becomes a paragraph break (`\n\n`) and its line separator (U+2028) a line break (`\n`). gtx kept those two as they were, but `translate-pa` turns them into spaces, so a list sent with them came back on one line (2026-12-10).
 - **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, and re-join hyphenated words split across lines.
 - Text up to 20,000 characters; above 4,500 it is translated in pieces split on paragraph/sentence boundaries (`TextChunker`, `NLTokenizer(unit: .sentence)`).
 
@@ -322,10 +323,10 @@ struct WordInfo {
 
 Two independent choices in Settings:
 
-- **Translation engine:** `GoogleGtxTranslator` (default) or `AppleTranslator`.
-- **Dictionary engine:** Google only for now (the same gtx request with `dt=bd/md/ex/rm`). Kept as its own setting so other dictionary sources can be added later.
+- **Translation engine:** Google (`GoogleEngine`, default) or `AppleTranslator`. The Google engine is one module over two Google endpoints: `translate-pa` (the endpoint of Google's Translate extension, newer model) and gtx as its fallback; the rest of the app doesn't know which one answered (see "Google `translate-pa` endpoint").
+- **Dictionary engine:** Google only for now (the same request as the translation, with dictionary data types; `translate-pa` first, gtx when it fails). Kept as its own setting so other dictionary sources can be added later.
 
-`AppleTranslator`: Apple `Translation` framework, free. Observed 2026-11-30 on macOS 27: `LanguageAvailability` reported every pair among the six languages (plus German and Hindi) as `installed`, although System Settings → General → Language & Region → Translation Languages listed those languages as available for download; with the network off and fallback disabled, Apple still translated en → vi and en → ja. So the system provides translation models by some other means, and `LanguageAvailability` (not that list) is the source of truth. The UI calls the engine just "Apple". Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`).
+`AppleTranslator`: Apple `Translation` framework, free. Observed 2026-11-30 on macOS 27: `LanguageAvailability` reported every pair among the six languages (plus German and Hindi) as `installed`, although System Settings → General → Language & Region → Translation Languages listed those languages as available for download; with the network off and fallback disabled, Apple still translated en → vi and en → ja. So the system provides translation models by some other means, and `LanguageAvailability` (not that list) is the source of truth. The UI calls the engine just "Apple". Since macOS 26, `TranslationSession(installedSource:target:)` works without a SwiftUI view. It needs a concrete source language and an installed language pack for the pair. Quality differs from the free Google endpoint: e.g. "Apple company" → Apple "Công ty Apple", Google gtx "công ty táo" (tested 2026-11-29; the gtx endpoint runs an older model, `en_vi_2023q1`). Since plan 7, Google's translations come from `translate-pa`, which also gives "Công ty Apple".
 
 **Availability of Apple** (`LanguageAvailability().status(from:to:)`), checked when From/Into change and when Settings opens (not at launch). Each check costs ~10–25 ms, so results are remembered for the session and forgotten when Settings opens or an Apple translation fails. With From = Detect language, a translation detects the language first and checks only that pair; it scans all installed sources only when detection is unsure:
 
@@ -347,7 +348,7 @@ Two independent choices in Settings:
 - Fallback use is not announced in the popup.
 - Text the sensitive text check flagged never falls back (see "11. Sensitive text").
 
-**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Dictionary" button. Sentences never contact the dictionary engine.
+**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request (`GoogleEngine.dictionary(for:)`, `translate-pa` then gtx) runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Dictionary" button. Sentences never contact the dictionary engine.
 
 Later: official Google Cloud Translation API, or an LLM.
 
@@ -526,7 +527,43 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 
 Debug checks: `--selftest-sensitive "<text>"`, `--selftest-sensitive-file <path>`, `--selftest-popup-sensitive <case> --snapshot <png>`, `--selftest-sensitive-flow on-mac|hide|anyway "<text>"`.
 
+## Google `translate-pa` endpoint (unofficial, tested)
+
+Plan 7 (`plans/google-translate-pa.md`). Google's own Translate browser extension (version 2.0.18, read 2026-12-09) doesn't call gtx: its selection bubble calls `translate-pa.googleapis.com/v1/translate` with `params.client=gtx` and a key written into its scripts (`getApiKey()`). That endpoint serves a newer model than the key-less endpoints: gtx (`translate.google.com` and `translate.googleapis.com`) and `clients5.google.com/translate_a/t?client=dict-chrome-ex` all report `en_vi_2023q1` and translate alike.
+
+| Text (en → vi, 2026-12-09) | gtx | `translate-pa` |
+|---|---|---|
+| Apple company | công ty táo | Công ty Apple |
+| I'm going to run the numbers again before we ship it. | Tôi sẽ chạy lại các con số trước khi chúng tôi gửi nó. | Tôi sẽ tính toán lại một lần nữa trước khi giao hàng. |
+| Mercury | Thủy ngân | Sao Thủy |
+| Windows | cửa sổ | Windows |
+
+**Decision (2026-12-09/10, the user's call):** the Google engine calls `translate-pa` with the extension's key and falls back to gtx. The key is Google's, issued to its extension; using it from another client is outside the terms of any public API, and Google can change, restrict or block it at any time. It lives in `BundledKeys.googleTranslateExtension`, the one place in the repository for keys written into the code, with notes on its source and how to update it. The repository is public, so the key is too.
+
+```
+POST https://translate-pa.googleapis.com/v1/translate
+X-HTTP-Method-Override: GET
+X-Goog-Api-Key: <key>
+Content-Type: application/x-www-form-urlencoded;charset=UTF-8
+
+params.client=gtx&query.source_language=auto&query.target_language=vi&data_types=TRANSLATION&query.text=<percent-encoded text>
+```
+
+- **Method:** the extension sends a GET with the text and the key in the URL. A form POST gets 400; a POST with `X-HTTP-Method-Override: GET` (how Google APIs take a GET whose URL would be too long) works, so the text stays out of the URL as with gtx (tested with 4,500 characters) and the key goes in a header. Values are percent-encoded like gtx's `q` (`GoogleHTTP.formEncode`).
+- **Answer:** keyed JSON (the extension asks for `application/json+protobuf`; without that header the answer is `{"translation": "…", "sourceLanguage": "en", …}`).
+- **Words** add `query.display_language=<target>` (part-of-speech labels in the target language, as gtx's `hl`) and `data_types` `BILINGUAL_DICTIONARY_FULL`, `MONOLINGUAL_DEFINITIONS`, `EXAMPLE_SENTENCES_SOURCE` (without it the definitions have no examples) and `ROMANIZATION_SOURCE`, answered as `bilingualDictionary[].entry[].word/reverseTranslation`, `definitions[].entry[].gloss/example` and `sourceTransliteration`. For "run", "hello", "Floor", "Mercury" (en → vi), "bank" (en → ja) and "chạy" (vi → en) the dictionary data was the same as gtx's, entry for entry and in the same order. As with gtx, a capitalized word has no phonetics: the engine asks the same endpoint once more for the lowercase word with `ROMANIZATION_SOURCE` only.
+- **Language codes** are gtx's (`zh-CN`, `zh-TW`, `iw`, `tl`, `no`, `auto` tested).
+- **Line breaks:** the endpoint sometimes turns a single line break after a sentence into a blank line ("1. Open the app.\n2. Press the key." comes back with "\n\n" between the items; gtx keeps "\n"). After the preprocessor, single breaks are left only before list items. When the translation has as many lines as the source, it gets the source's breaks back, as gtx gives them; otherwise it stays as it came.
+- **Fallback to gtx** (always on, not tied to the fallback switch, not shown in the popup; both endpoints are the one Google engine): HTTP 429, other HTTP errors, an unexpected answer, or a network error other than offline or timeout. Offline and timeout are not retried on gtx (it would wait and fail the same way). When gtx fails too, its error is shown (the last attempt), and the engine fallback to Apple applies as for any Google failure.
+- **Rejected key** (HTTP 401/403, or 400 naming the key, e.g. `API_KEY_INVALID`): gtx answers, and the engine uses gtx alone for a week or until TransPop restarts (`GoogleEndpointState`, in memory only), then tries `translate-pa` again. The key isn't read at runtime (decided 2026-12-10): the next release carries a new one, taken by hand from the extension (steps in `BundledKeys`).
+- **Timing** (in the app, TLS 1.2, 2026-12-10): `translate-pa` 199–230 ms per translation or word, gtx 174–230 ms. Over 24 repeated curl requests, two took 1.3 and 2.7 s, and one request in the app got HTTP 502 and was answered by gtx. The TLS 1.2 cap applies to both (shared session); `translate-pa` answers TLS 1.2 and 1.3.
+- Text the sensitive text check flagged goes the same way when the user sends it to Google.
+- Not used: translate.google.com's `batchexecute` RPC `MkEWBc` (the newer model only with the page's session); Google's website translate widget key, which works only on `/v1/translateHtml` (HTML in and out, no dictionary data); see plan 7 → "Future work".
+
 ## Google `gtx` endpoint (unofficial, tested)
+
+The Google engine's fallback when `translate-pa` fails (see above).
+
 
 ```
 POST https://translate.google.com/translate_a/single
@@ -639,6 +676,7 @@ Use `Decodable` with optional fields; if `sentences` is missing or decoding fail
 - **TLS 1.3 from app bundles is blocked.** On macOS 27 (tested 2026-11-29), any request to the gtx endpoint from a process inside a `.app` bundle over TLS 1.3 gets HTTP 429 with Google's "unusual traffic" page, while the byte-identical request from a command-line tool (same IP, same headers) or from the app over TLS 1.2 gets 200. The session is therefore capped at TLS 1.2 (`tlsMaximumSupportedProtocolVersion = .TLSv12`). If Google starts blocking that too, the other engine takes over (see "Engines").
   - Cause (found 2026-12-09): App Transport Security. Inside a `.app`, URLSession leaves seven cipher suites without forward secrecy out of the TLS ClientHello (RSA key exchange and 3DES suites), so an app's TLS fingerprint differs from a command-line tool's (JA4 `t13d1313h2_…` against `t13d2013h2_…`); a test app with ATS relaxed sent exactly the command-line fingerprint. The HTTP/2 fingerprint is the same for both. Google's filter blocked the app fingerprint over TLS 1.3 on 2026-11-29.
   - Rechecked 2026-12-09 on macOS 27: TLS 1.3 from TransPop with the cap removed, and from a test app launched with `open`, got 200 (2 and 2 requests). The filter changes over time and isn't documented.
+  - 2026-12-10: gtx answered **curl** over TLS 1.3 with 429 and over TLS 1.2 with 200, so the filter now hits command-line tools too.
   - Kept at TLS 1.2 (decided 2026-12-09). TLS 1.3 would save about 35 ms per new connection (handshake 43–51 ms against 66–122 ms, 5 runs each; a whole translation takes ~170–190 ms) and would add the post-quantum key exchange (X25519MLKEM768). TLS 1.2 here still negotiates ECDHE with AES-GCM (forward secrecy). If the block came back, Google translations would stop and the other engine would answer, which costs more than the 35 ms. Retrying over TLS 1.2 after a 429 was not chosen: it works around a filter we can't see. Relaxing ATS to copy the command-line fingerprint was not chosen either: it weakens the app's TLS to imitate another client.
 
 - Per-IP rate limit: bursts get `429` or a captcha page (HTML instead of JSON); clears after a while → the other engine takes over (see "Engines").
@@ -708,7 +746,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 
 **M3. Google translator**
 - `Translator` protocol, `Translation` / `WordInfo` models.
-- `GoogleGtxTranslator`: `dj=1`, manual `q` encoding, browser User-Agent, 6 s timeout, cancellation, defensive `Decodable`; single-word requests add `dt=bd&dt=md&dt=ex&dt=rm&hl=<target>`.
+- `GoogleGtxTranslator` (since plan 7 `GtxEndpoint`, inside `GoogleEngine`): `dj=1`, manual `q` encoding, browser User-Agent, 6 s timeout, cancellation, defensive `Decodable`; single-word requests add `dt=bd&dt=md&dt=ex&dt=rm&hl=<target>`.
 - Typed errors: no network, rate limited (429 / HTML), unexpected format.
 - Unit tests with recorded JSON fixtures (sentence, paragraph, single word, `src_translit` element, garbage HTML).
 - Done when: tests pass and a CLI/debug call prints translations.
