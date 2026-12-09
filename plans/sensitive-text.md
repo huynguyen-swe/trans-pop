@@ -114,6 +114,8 @@ Following how a large code host scans pushes for secrets without a model: format
 3. **P3 Settings and docs:** the switch, `DESIGN.md` (a "Sensitive text" section; Engines, fallback, cache and popup notes say what changes for flagged text), README (features, privacy), CLAUDE.md debug flags. Done when: docs say what the app does; tests pass.
    Status (2026-12-09): done. Settings → Privacy → "Check for sensitive text before sending" (on by default; `AppSettings.checksSensitiveText`, key `privacy.checkSensitiveText`); `DESIGN.md` → "11. Sensitive text", with notes in the architecture, popup, Settings table, Engines (fallback), custom LLM and cache sections; README features, how it works, privacy, layout; CLAUDE.md debug flags. 291 tests pass. Left: the live check; measuring placeholders against a real custom LLM (none is set up on this Mac).
 
+Shipped in 0.7 (2026-12-09). Checked live on this Mac with release builds: the warning over a dark window (grays, badge, highlight, keys), ↩ on this Mac, ⌘↩ hide and translate with Google, the source label. Not measured: placeholders against a real custom LLM (none set up).
+
 ## Decisions (2026-12-09)
 
 - The check is code, not a model.
