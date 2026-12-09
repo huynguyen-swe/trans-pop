@@ -77,6 +77,41 @@ struct SensitivePromptTests {
         #expect(ProcessedByLabel.service("Google", hidden: nil) == "Processed by Google")
     }
 
+    // MARK: Highlight
+
+    @Test func highlightStartsOnThisMacAndMovesOverEnabledChoices() {
+        var prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings,
+                                          destination: "Google", onThisMacAvailable: true)
+        #expect(prompt.highlighted == .onThisMac)
+        prompt.moveHighlight(by: 1)
+        #expect(prompt.highlighted == .hideAndSend)
+        prompt.moveHighlight(by: 1)
+        prompt.moveHighlight(by: 1)
+        #expect(prompt.highlighted == .sendAnyway)  // stops at the end
+        prompt.moveHighlight(by: -1)
+        #expect(prompt.highlighted == .hideAndSend)
+    }
+
+    @Test func dimmedChoicesAreSkippedAndNeverHighlighted() {
+        var prompt = SensitivePrompt.make(work: .translate, text: key, findings: SensitiveTextDetector.findings(in: key),
+                                          destination: "Google", onThisMacAvailable: false)
+        // Neither "on this Mac" nor "hide" can run: Return does nothing until the user moves.
+        #expect(prompt.highlighted == nil)
+        prompt.highlight(.hideAndSend)
+        #expect(prompt.highlighted == nil)
+        prompt.moveHighlight(by: 1)
+        #expect(prompt.highlighted == .sendAnyway)
+        prompt.moveHighlight(by: -1)
+        #expect(prompt.highlighted == .sendAnyway)
+    }
+
+    @Test func aFailedChoiceLosesTheHighlight() {
+        let prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings,
+                                          destination: "Google", onThisMacAvailable: true)
+            .afterFailure(of: .onThisMac, reason: "Apple couldn't translate this text.")
+        #expect(prompt.highlighted == nil)
+    }
+
     // MARK: Excerpt
 
     @Test func excerptHidesTheSecretAndCutsAtSpaces() {

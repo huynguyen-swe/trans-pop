@@ -219,6 +219,7 @@ final class PopupController {
             size = content.applySensitivePrompt(SensitivePromptView(
                 prompt: prompt,
                 onChoose: { [weak self] choice in self?.onSensitiveChoice?(choice) },
+                onHover: { [weak self] choice in self?.hoverSensitive(choice) },
                 onBack: backAction
             ))
         } else if case .languageList(let chooser) = state {
@@ -316,12 +317,17 @@ final class PopupController {
             onBack?()
             return true
         }
-        if case .sensitive(let prompt) = state {
+        if case .sensitive(var prompt) = state {
             switch Int(event.keyCode) {
             case Self.returnKeyCode, Self.enterKeyCode:
-                if event.modifierFlags.intersection([.shift, .option, .control]).isEmpty, prompt.option(.onThisMac) != nil {
-                    onSensitiveChoice?(.onThisMac)
+                if event.modifierFlags.intersection([.shift, .option, .control]).isEmpty,
+                   let choice = prompt.highlighted, prompt.option(choice) != nil {
+                    onSensitiveChoice?(choice)
                 }
+                return true
+            case Self.upArrowKeyCode, Self.downArrowKeyCode:
+                prompt.moveHighlight(by: Int(event.keyCode) == Self.upArrowKeyCode ? -1 : 1)
+                updateSensitive(prompt)
                 return true
             case Self.escapeKeyCode:
                 return false
@@ -399,6 +405,21 @@ final class PopupController {
         return true
     }
 
+    /// Like the action menu, only a moved pointer changes the highlight (see `hover(_:)`).
+    private func hoverSensitive(_ choice: SensitiveChoice) {
+        guard NSEvent.mouseLocation != pointerAtLayout, case .sensitive(var prompt) = state else { return }
+        prompt.highlight(choice)
+        updateSensitive(prompt)
+    }
+
+    private func updateSensitive(_ prompt: SensitivePrompt) {
+        guard case .sensitive(let current) = state, current != prompt else { return }
+        state = .sensitive(prompt)
+        layout()
+    }
+
+    static let upArrowKeyCode = 126
+    static let downArrowKeyCode = 125
     static let returnKeyCode = 36
     static let enterKeyCode = 76
     static let escapeKeyCode = 53

@@ -1,11 +1,13 @@
 import SwiftUI
 
 /// The popup shown instead of sending text that looks sensitive (plan 6): what was found, a short
-/// excerpt with the secret hidden, and the choices with their keys (↩, ⌘↩, ⇧⌘↩). "On this Mac" is
-/// highlighted when offered, since ↩ runs it.
+/// excerpt with the secret hidden, and the choices with their keys (↩, ⌘↩, ⇧⌘↩). ↑ ↓ and the pointer
+/// move the highlight; Return runs the highlighted choice ("on this Mac" at first).
 struct SensitivePromptView: View {
     var prompt: SensitivePrompt
     var onChoose: (SensitiveChoice) -> Void
+    /// The pointer moved over a choice.
+    var onHover: (SensitiveChoice) -> Void = { _ in }
     /// Back to the text read from a screen area; nil when not offered.
     var onBack: (() -> Void)?
 
@@ -87,9 +89,9 @@ struct SensitivePromptView: View {
             .accessibilityHidden(true)
     }
 
-    /// Return runs "on this Mac" only; when that isn't offered, nothing is highlighted.
+    /// What Return runs (see `SensitivePrompt.highlighted`).
     private var highlightedChoice: SensitiveChoice? {
-        prompt.option(.onThisMac)?.choice
+        prompt.highlighted
     }
 
     private func row(_ option: SensitivePrompt.Option) -> some View {
@@ -110,6 +112,7 @@ struct SensitivePromptView: View {
         .frame(height: 24)
         .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? Color.accentColor : .clear))
         .contentShape(Rectangle())
+        .onHover { inside in if inside, option.isEnabled { onHover(option.choice) } }
         .onTapGesture { if option.isEnabled { onChoose(option.choice) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(option.title)

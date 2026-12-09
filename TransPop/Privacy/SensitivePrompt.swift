@@ -49,9 +49,29 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
     var found: String
     /// "API key" (see `kindsPhrase`).
     var kinds: String
+    /// The choice Return runs, moved with ↑ ↓ and the pointer. Starts on "on this Mac" when it can
+    /// run, else on nothing, so Return never sends text unless the user moved there.
+    var highlighted: SensitiveChoice?
 
     func option(_ choice: SensitiveChoice) -> Option? {
         options.first { $0.choice == choice && $0.isEnabled }
+    }
+
+    /// Moves the highlight to the next enabled choice up (-1) or down (+1); from nothing, ↓ starts
+    /// at the first enabled choice and ↑ at the last. Stops at the ends.
+    mutating func moveHighlight(by step: Int) {
+        let enabled = options.filter(\.isEnabled).map(\.choice)
+        guard !enabled.isEmpty else { return }
+        guard let current = highlighted, let index = enabled.firstIndex(of: current) else {
+            highlighted = step > 0 ? enabled.first : enabled.last
+            return
+        }
+        highlighted = enabled[min(max(index + step, 0), enabled.count - 1)]
+    }
+
+    /// Highlights `choice` when it can run (the pointer moved over it).
+    mutating func highlight(_ choice: SensitiveChoice) {
+        if option(choice) != nil { highlighted = choice }
     }
 
     /// - Parameters:
@@ -100,7 +120,8 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
             ],
             notes: notes,
             found: found,
-            kinds: kinds
+            kinds: kinds,
+            highlighted: onThisMacEnabled ? .onThisMac : nil
         )
     }
 
@@ -117,6 +138,7 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         }
         prompt.options = options.filter { $0.choice != failed }
         prompt.notes = []
+        if prompt.highlighted == failed { prompt.highlighted = nil }
         return prompt
     }
 
