@@ -21,6 +21,16 @@ Status is tracked in [README.md](README.md).
 
 - Not detected: email addresses and phone numbers (ordinary text has them all the time).
 - **"Looks like a password" by randomness** (a long run of mixed characters with no known prefix) needs a threshold. P1 measures how often it fires on ordinary text (the README, `DESIGN.md`, the grammar and polish samples, some code and logs); it ships only if it rarely fires there, and the plan records the number and the threshold. Otherwise it's left out.
+  - Measured 2026-12-09 (P1): a word of 12–128 characters, not a URL or path, with at least N of the four character classes (lower, upper, digit, symbol) and a Shannon entropy of at least E bits per character. Ordinary text: this repo's docs and plans (431 paragraphs), 300 commit messages (162), the app's Swift code (969). Secrets: 1,000 random passwords of 12–24 characters, 300 hex keys, 300 base64url keys.
+
+    | Length, classes, entropy | Docs flagged | Commits | Code | Passwords caught | Hex keys | Base64 keys |
+    |---|---|---|---|---|---|---|
+    | ≥ 12, ≥ 3, ≥ 3.0 | 21.8 % | 48.1 % | 66.5 % | 99.1 % | 0 % | 100 % |
+    | ≥ 16, ≥ 3, ≥ 3.5 | 14.2 % | 1.2 % | 56.8 % | 68.6 % | 0 % | 100 % |
+    | ≥ 16, ≥ 4, ≥ 3.5 | 0.7 % | 0 % | 3.5 % | 62.0 % | 0 % | 75.3 % |
+    | ≥ 20, ≥ 4, ≥ 4.0 | 0.5 % | 0 % | 1.4 % | 33.0 % | 0 % | 75.3 % |
+
+    Settings that catch most passwords stop one paragraph in five of ordinary docs; settings quiet enough for ordinary text miss more than a third of random passwords and every hex key, while the docs it still flags are query strings and a certificate hash. **Left out**: it would interrupt often and still not be something to rely on. Passwords from a password manager are caught by the concealed marker instead.
 - The token table is fixed data and needs an update when a service adds a format. It lives in one place, with a test per entry.
 - Grabbing via Accessibility or Services gives no concealed marker; those texts are checked by pattern only.
 
@@ -62,6 +72,8 @@ Status is tracked in [README.md](README.md).
 - Each finding is replaced by a placeholder before sending; the answer must contain each placeholder exactly once, and TransPop puts the originals back. The result shows the restored secret with a light gray background so it's clear which part was not sent. Copy and Replace use the restored text.
 - If a placeholder is missing, repeated or changed in the answer, the popup says the hidden part couldn't be put back and offers ↩ and ⇧⌘↩. It never guesses where the secret goes.
 - **The placeholder form is measured, not picked by eye**: P1 sends a set of sentences with a few candidate forms through Google (several target languages, including vi, ja, zh-CN) and through the custom LLM prompt, and keeps the form that comes back unchanged most often. The plan records the result. For the LLM, the prompt says to keep placeholders, and the output rules check them.
+  - Measured 2026-12-09 (P1), Google gtx: 8 English sentences into vi, ja, zh-CN and fr, and 6 Vietnamese sentences into English, one or two placeholders each, at the start, the end, after a colon and in parentheses (38 sentences per form, one request per pair). `[[n]]`, `{n}`, `{{n}}`, `⟦n⟧`, `__Xn__`, `@@n@@` and `XQZn` came back unchanged 38/38; `#n#` 35/38. **`[[n]]` is used**: kept every time, plain ASCII, and unlikely in text people select. A text that already contains the placeholder's form fails to restore and shows the error, never a wrong text.
+  - The custom LLM is measured in P2, when its prompt gets the "keep placeholders" rule.
 
 ## Settings
 
@@ -82,6 +94,7 @@ Status is tracked in [README.md](README.md).
 ## Milestones
 
 1. **P1 Detector and masking:** the `Privacy` module, its unit tests, the concealed-clipboard flag, the measured time, the randomness decision, the placeholder measurement. `--selftest-sensitive "<text>"` prints the findings, the masked text and the time. Done when: tests pass; the numbers are in this plan.
+   Status (2026-12-09): done. `TransPop/Privacy/`: `SensitiveTextDetector` (private keys, the token table, card numbers with Luhn and the 2–6 first digit, IBANs with mod 97, concealed copies; findings in order without overlaps) and `SensitiveTextMask` (`[[n]]` placeholders, restore in one pass, `nil` when a placeholder is missing or repeated). `PasteboardGuard.copiedText` returns `CopiedText` with `isConcealed`, carried on `GrabResult`. Check time (debug build, median of 50): 0.88 ms for 20,000 characters of `DESIGN.md`, 0.89 ms with two secrets in it, 8 µs for a 40-character sentence. Randomness: left out (numbers above). Placeholders: `[[n]]` (numbers above). New tests: `SensitiveTextDetectorTests`, `SensitiveTextMaskTests`, one in `PasteboardGuardTests`; 268 tests pass.
 2. **P2 Popup and flows:** the warning state, keys and clicks, the three choices on every path listed above, no fallback / dictionary / cache for flagged text, the source label, the error states. `--selftest-popup-sensitive <case> [--dark] --snapshot <png>` for the warning, a hidden-and-restored result, and an error. Done when: each path asks and each choice works, live on this Mac; snapshots in light and dark.
 3. **P3 Settings and docs:** the switch, `DESIGN.md` (a "Sensitive text" section; Engines, fallback, cache and popup notes say what changes for flagged text), README (features, privacy), CLAUDE.md debug flags. Done when: docs say what the app does; tests pass.
 

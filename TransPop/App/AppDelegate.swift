@@ -83,6 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 fflush(stdout)
             }
         }
+        // `--selftest-sensitive <text>` prints what the sensitive text check finds and how long it takes, then quits.
+        if let text = Self.argument(after: "--selftest-sensitive") {
+            SensitiveTextSelfTest.run(text)
+            exit(0)
+        }
         // `--selftest-grammar <text>` / `--selftest-polish <text>` run one text through that feature;
         // `--selftest-grammar-samples` / `--selftest-polish-samples` run the plan's sample sets.
         if let text = Self.argument(after: "--selftest-grammar") {
