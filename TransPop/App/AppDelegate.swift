@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings()
     private var statusMenu: StatusMenuController?
     private let textGrabber: TextGrabber = SelectedTextGrabber()
-    private let translator: Translator = GoogleGtxTranslator()
+    private let translator = GoogleEngine()
     private let apple = AppleTranslator()
     private lazy var service = TranslationService(google: translator, apple: apple)
     private lazy var grammarFix = GrammarFixService(customRewriter: { [settings] in Self.customRewriter(settings) })
@@ -107,6 +107,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--selftest-polish-samples") {
             Task { [polish] in await PolishSelfTest.run(PolishSelfTest.samples, service: polish) }
+        }
+        // `--selftest-google-endpoint translate-pa|gtx <text>` asks one Google endpoint directly
+        // (no fallback, From = Detect, Into = Vietnamese), to compare them or check a new key.
+        if let name = Self.argument(after: "--selftest-google-endpoint"),
+           let kind = GoogleEndpointKind(rawValue: name),
+           let text = Self.argument(after: name) {
+            let endpoint: GoogleEndpoint = kind == .translatePa ? TranslatePaEndpoint() : GtxEndpoint()
+            Task {
+                let started = ContinuousClock.now
+                do {
+                    let translation = try await endpoint.translate(text, from: "auto", to: "vi")
+                    let elapsed = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds]))
+                    let word = translation.word.map { " · \($0.alternatives.count) other translations, \($0.definitions.count) definitions, phonetic \($0.phonetic ?? "-")" } ?? ""
+                    print("[selftest] \(kind.rawValue) in \(elapsed): \(text) → \(translation.text) (source \(translation.detectedSource ?? "-"))\(word)")
+                } catch {
+                    print("[selftest] \(kind.rawValue) failed: \(error)")
+                }
+                fflush(stdout)
+                exit(0)
+            }
         }
         // `open TransPop.app --args --selftest-translate` translates a fixed word at launch,
         // to check the network path of the app process without a key press.

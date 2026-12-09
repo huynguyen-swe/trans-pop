@@ -3,7 +3,7 @@ import Testing
 @testable import TransPop
 
 /// Google stand-in: answers from a closure and records `(text, sl, tl)` of each call.
-final class StubGoogle: Translator {
+final class StubGoogle: GoogleTranslating {
     var calls: [(text: String, from: String, to: String)] = []
     var answer: (String, String, String) throws -> Translation
 

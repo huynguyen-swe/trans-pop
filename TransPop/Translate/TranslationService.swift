@@ -11,13 +11,13 @@ struct TranslationOutcome {
 /// Translates From → Into with the chosen engine, falls back to the other one on failure, and
 /// adds dictionary data for single words (see DESIGN.md, "Engines" and "Direction rules").
 struct TranslationService {
-    let google: Translator
+    let google: GoogleTranslating
     let apple: AppleTranslating
     let detector: LanguageDetecting
     let cache: TranslationCache?
 
     init(
-        google: Translator = GoogleGtxTranslator(),
+        google: GoogleTranslating = GoogleEngine(),
         apple: AppleTranslating = AppleTranslator(),
         detector: LanguageDetecting = LanguageDetector(),
         cache: TranslationCache? = TranslationCache()
@@ -64,7 +64,7 @@ struct TranslationService {
     /// single words whose dictionary data didn't arrive (it may have been a temporary failure).
     static func isCacheable(_ outcome: TranslationOutcome, text: String) -> Bool {
         if outcome.usedFallback { return false }
-        if GoogleGtxTranslator.isSingleWord(text), outcome.translation.word == nil { return false }
+        if GoogleEngine.isSingleWord(text), outcome.translation.word == nil { return false }
         return true
     }
 
@@ -137,8 +137,8 @@ struct TranslationService {
 
     // MARK: - Google
 
-    /// One request with the settings as they are. Google returns dictionary data in the same
-    /// response, so nothing else is needed for words.
+    /// The Google engine with the settings as they are; for a word its answer carries the
+    /// dictionary data too.
     private func translateWithGoogle(_ text: String, _ preferences: TranslationPreferences) async throws -> Translation {
         try await google.translate(text, from: preferences.source.googleCode, to: preferences.target.googleCode)
     }
@@ -154,9 +154,9 @@ struct TranslationService {
         }
 
         // Dictionary data comes from the dictionary engine, in parallel with the Apple translation.
-        let dictionaryTask: Task<WordInfo?, Never>? = dictionary && GoogleGtxTranslator.isSingleWord(text)
+        let dictionaryTask: Task<WordInfo?, Never>? = dictionary && GoogleEngine.isSingleWord(text)
             ? Task { [google] in
-                try? await google.translate(text, from: source.googleCode, to: target.googleCode).word
+                try? await google.dictionary(for: text, from: source.googleCode, to: target.googleCode)
             }
             : nil
 

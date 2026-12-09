@@ -92,6 +92,8 @@ TransPop/App/BundledKeys.swift  every key shipped in the app, each with its note
 
 **M1: Google engine module.** The files above, the fallback rules, the "gtx only for a week" state, line breaks, `BundledKeys`; `TranslationService` and `AppDelegate` moved onto it. Unit tests: both parsers from recorded answers, the request shape, every fallback case, the rejected-key state and its week, line breaks, Apple's word dictionary through the module. Measured in the app: the table above again, words (dictionary view), a list, the bad-key path, timing. DESIGN.md: "Engines", a new "Google `translate-pa` endpoint" section, gtx described as the fallback; README; CLAUDE.md.
 
+- Status (2026-12-10): M1 built. 314 unit tests pass. Measured in the Debug app (TLS 1.2): `translate-pa` "Apple company" → "Công ty Apple" (225 ms), "Mercury" → "Sao Thủy", "run" with 48 other translations, 24 definitions and its phonetics (199 ms), "Floor" with "flôr" from the lowercase retry; gtx 174–230 ms for the same words, unchanged; a list keeps its single line breaks. One `translate-pa` request in the app got HTTP 502 and gtx answered. The bad-key path is covered by unit tests on Google's recorded `API_KEY_INVALID` answer, not run against Google from the app. Apple translating "Mercury" with its dictionary through the engine: 865–1,168 ms in a fresh process (Apple's own first use included).
+
 ## Left out
 
 - translate.google.com's `batchexecute` RPC (needs the page's session).
