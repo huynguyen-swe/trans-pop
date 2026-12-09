@@ -94,6 +94,8 @@ TransPop/App/BundledKeys.swift  every key shipped in the app, each with its note
 
 - Status (2026-12-10): M1 built. 314 unit tests pass. Measured in the Debug app (TLS 1.2): `translate-pa` "Apple company" → "Công ty Apple" (225 ms), "Mercury" → "Sao Thủy", "run" with 48 other translations, 24 definitions and its phonetics (199 ms), "Floor" with "flôr" from the lowercase retry; gtx 174–230 ms for the same words, unchanged; a list keeps its single line breaks. One `translate-pa` request in the app got HTTP 502 and gtx answered. The bad-key path is covered by unit tests on Google's recorded `API_KEY_INVALID` answer, not run against Google from the app. Apple translating "Mercury" with its dictionary through the engine: 865–1,168 ms in a fresh process (Apple's own first use included).
 
+- Shipped in 0.8 (2026-12-10). Also in that release: Unicode line and paragraph separators (U+2028, U+2029) become line breaks before translating, since translate-pa turns them into spaces.
+
 ## Left out
 
 - translate.google.com's `batchexecute` RPC (needs the page's session).
