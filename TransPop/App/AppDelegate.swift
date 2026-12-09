@@ -86,6 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // `--selftest-sensitive <text>` prints what the sensitive text check finds and how long it takes, then quits.
+        if let path = Self.argument(after: "--selftest-sensitive-file") {
+            SensitiveTextSelfTest.runFile(path)
+            exit(0)
+        }
         if let text = Self.argument(after: "--selftest-sensitive") {
             SensitiveTextSelfTest.run(text)
             exit(0)
@@ -872,11 +876,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var pendingSensitive: PendingSensitive?
 
-    /// What the check finds, when it is turned on (Settings); logged by kind only, never the text.
-    private func sensitiveFindings(in text: String, concealed: Bool, trace: RequestTrace) -> [SensitiveFinding] {
+    /// What the check finds, when it is turned on (Settings); logged by label only, never the text.
+    /// Runs off the main thread: up to ~4 ms for the longest text (20,000 characters).
+    private func sensitiveFindings(in text: String, concealed: Bool, trace: RequestTrace) async -> [SensitiveFinding] {
         guard settings.checksSensitiveText else { return [] }
-        let findings = SensitiveTextDetector.findings(in: text, concealed: concealed)
-        if !findings.isEmpty { trace.add("sensitive: \(findings.map(\.kind.rawValue).joined(separator: ", "))") }
+        let findings = await Task.detached(priority: .userInitiated) {
+            SensitiveTextDetector.findings(in: text, concealed: concealed)
+        }.value
+        if !findings.isEmpty { trace.add("sensitive: \(findings.map(\.label).joined(separator: ", "))") }
         return findings
     }
 
@@ -999,7 +1006,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Back (or another action) may have cancelled this before it started; don't show "working".
         guard !Task.isCancelled else { return }
         pendingSensitive = nil
-        let findings = sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        let findings = await sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        // The popup may have closed, or another request started, while the check ran.
+        guard !Task.isCancelled else { return }
         if !findings.isEmpty {
             let work: SensitiveWork = action == .polish ? .polish : .fixGrammar
             let usesCustomLLM = action == .polish ? polish.usesCustomLLM : grammarFix.usesCustomLLM
@@ -1050,7 +1059,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func translate(_ text: String, preferences: TranslationPreferences, trace: RequestTrace,
                            concealed: Bool = false) async {
         pendingSensitive = nil
-        let findings = sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        let findings = await sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        // The popup may have closed, or another request started, while the check ran.
+        guard !Task.isCancelled else { return }
         if !findings.isEmpty {
             var pending = PendingSensitive(work: .translate, text: text, findings: findings, preferences: preferences)
             // Apple keeps it on the Mac (and flagged text never falls back to Google): nothing to ask.

@@ -96,7 +96,7 @@ struct SensitivePromptTests {
         #expect(SensitivePrompt.hiddenForm(of: "hunter2", kind: .password) == "••••••••")
         #expect(SensitivePrompt.hiddenForm(of: "-----BEGIN RSA PRIVATE KEY-----\nMIIE", kind: .privateKey)
                 == "-----BEGIN RSA PRIVATE KEY----- …")
-        #expect(SensitivePrompt.hiddenForm(of: "abcdefg", kind: .apiKey) == "a•••••g")
+        #expect(SensitivePrompt.hiddenForm(of: "abcdefg", kind: .token) == "a•••••g")
     }
 }
 

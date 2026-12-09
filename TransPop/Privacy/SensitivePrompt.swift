@@ -124,17 +124,17 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
 
     /// "an API key", "an API key and a card number", "an API key, a card number and a password".
     static func descriptionPhrase(_ findings: [SensitiveFinding]) -> String {
-        list(unique(findings.map(\.kind)).map(\.description))
+        list(unique(findings.map(\.description)))
     }
 
     /// "API key", "API key and card number", for "Processed by Google · ‹…› hidden".
     static func kindsPhrase(_ findings: [SensitiveFinding]) -> String {
-        list(unique(findings.map(\.kind)).map(\.label))
+        list(unique(findings.map(\.label)))
     }
 
-    private static func unique(_ kinds: [SensitiveFinding.Kind]) -> [SensitiveFinding.Kind] {
-        var seen = Set<SensitiveFinding.Kind>()
-        return kinds.filter { seen.insert($0).inserted }
+    private static func unique(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
     }
 
     private static func list(_ items: [String]) -> String {

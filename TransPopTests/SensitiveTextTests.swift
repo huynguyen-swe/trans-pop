@@ -7,62 +7,92 @@ nonisolated private func kinds(_ text: String, concealed: Bool = false) -> [Sens
     SensitiveTextDetector.findings(in: text, concealed: concealed).map(\.kind)
 }
 
+/// Labels of the findings in `text`, in order ("AWS key").
+nonisolated private func labels(_ text: String) -> [String] {
+    SensitiveTextDetector.findings(in: text).map(\.label)
+}
+
+/// A made-up token: a service's prefix and a filler body of `count` characters from `alphabet`.
+/// Built when the test runs, so the source holds no token-shaped literal for secret scanners to report.
+nonisolated private func fake(_ prefix: String, _ count: Int, _ alphabet: String = "aB3dE5gH7jK9mN1pQ") -> String {
+    let characters = Array(alphabet)
+    return prefix + String((0..<count).map { characters[$0 % characters.count] })
+}
+
 /// Texts of the findings, in order.
 nonisolated private func matches(_ text: String) -> [String] {
     SensitiveTextDetector.findings(in: text).map { String(text[$0.range]) }
 }
 
 nonisolated struct SensitiveTextDetectorTests {
-    // MARK: Token formats (one test per row of `tokenFormats`)
+    // MARK: Token formats
 
-    @Test func awsKeys() {
-        #expect(matches("aws_access_key_id = AKIAIOSFODNN7EXAMPLE") == ["AKIAIOSFODNN7EXAMPLE"])
-        #expect(kinds("temporary ASIAY34FZKBOKMUTVV7A here") == [.awsKey])
-        #expect(kinds("AKIAIOSFODNN7EXAMPL") == [])  // one character short
-    }
+    /// One sample per row of `tokenFormats`, with the label it must get.
+    static let tokenSamples: [(label: String, sample: String)] = [
+        ("AWS key", fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789")),
+        ("GitHub token", fake("ghp_", 36)),
+        ("GitHub token", fake("github_pat_", 82, "aB3_dE5")),
+        ("GitLab token", fake("glpat-", 20)),
+        ("Slack token", fake("xoxb-", 40, "0123456789-aBcD")),
+        ("Stripe key", fake("sk_live_", 24)),
+        ("Stripe webhook secret", fake("whsec_", 32)),
+        ("Google API key", fake("AIza", 35, "aB3-dE5_")),
+        ("Google OAuth secret", fake("GOCSPX-", 28)),
+        ("Google OAuth token", fake("ya29.", 40, "aB3_dE5-")),
+        ("npm token", fake("npm_", 36)),
+        ("PyPI token", fake("pypi-AgEIcHlwaS5vcmc", 60)),
+        ("Hugging Face token", fake("hf_", 34, "aBcDeFgH")),
+        ("Docker token", fake("dckr_pat_", 27)),
+        ("SendGrid key", fake("SG.", 22) + fake(".", 43)),
+        ("Shopify token", fake("shpat_", 32, "0123456789abcdef")),
+        ("Notion token", fake("ntn_", 46)),
+        ("Groq key", fake("gsk_", 52)),
+        ("Twilio key", fake("SK", 32, "0123456789abcdef")),
+        ("DigitalOcean token", fake("dop_v1_", 64, "0123456789abcdef")),
+        ("Atlassian token", fake("ATATT", 60)),
+        ("Linear key", fake("lin_api_", 40)),
+        ("Postman key", fake("PMAK-", 24, "0123456789abcdef") + fake("-", 34, "0123456789abcdef")),
+        ("Mailgun key", fake("key-", 32, "0123456789abcdef")),
+        ("Square token", fake("EAAA", 60)),
+        ("Databricks token", fake("dapi", 32, "0123456789abcdef")),
+        ("Supabase token", fake("sbp_", 40, "0123456789abcdef")),
+        ("Telegram bot token", fake("123456789:AA", 33)),
+        ("Replicate token", fake("r8_", 37)),
+        ("Mapbox token", fake("sk.eyJ", 30) + fake(".", 22)),
+        ("Doppler token", fake("dp.pt.", 43)),
+        ("Vault token", fake("hvs.", 30)),
+        ("Terraform Cloud token", fake("", 14) + fake(".atlasv1.", 70)),
+        ("Pulumi token", fake("pul-", 40, "0123456789abcdef")),
+        ("New Relic key", fake("NRAK-", 27, "ABCDEFGHIJ0123456789")),
+        ("Sentry token", fake("sntrys_", 60)),
+        ("age key", fake("AGE-SECRET-KEY-1", 58, "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L")),
+        ("API key", fake("sk-proj-", 40)),
+        ("web token", fake("eyJ", 20) + fake(".eyJ", 20) + fake(".", 30)),
+    ]
 
-    @Test func githubTokens() {
-        #expect(kinds("token ghp_" + String(repeating: "a1B2", count: 9)) == [.githubToken])
-        #expect(kinds("gho_" + String(repeating: "x", count: 36)) == [.githubToken])
-        #expect(kinds("github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVW") == [.githubToken])
-        #expect(kinds("ghp_short") == [])
-    }
-
-    @Test func slackTokens() {
-        #expect(kinds("xoxb-1234567890-0987654321-AbCdEfGhIjKlMnOp") == [.slackToken])
-        #expect(kinds("xoxp-12345") == [])
-    }
-
-    @Test func stripeKeys() {
-        #expect(kinds("sk_live_" + String(repeating: "4eC39HqLyjWDarjtT1zdp7dc", count: 1)) == [.stripeKey])
-        #expect(kinds("rk_test_51ABCDEFghijklmnop") == [.stripeKey])
-        #expect(kinds("pk_live_51ABCDEFghijklmnop") == [])  // publishable keys are public
-    }
-
-    @Test func googleAPIKeys() {
-        #expect(kinds("key=AIzaSyA-1234567890abcdefghijklmnopqrstu") == [.googleAPIKey])
-        #expect(kinds("AIzaSyA-123") == [])
-    }
-
-    @Test func skKeys() {
-        #expect(kinds("Authorization: Bearer sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789") == [.apiKey])
-        #expect(kinds("sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx-yz0123") == [.apiKey])
-        #expect(kinds("sk-AbCdEfGhIjKlMnOpQrStUvWx") == [.apiKey])
-        #expect(kinds("the sk-learn package and task-oriented work") == [])
-    }
-
-    @Test func webTokens() {
-        let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
-        #expect(matches("Cookie: session=\(jwt); path=/") == [jwt])
-        #expect(kinds("eyJhbGciOiJIUzI1NiJ9 alone") == [])
-    }
-
-    @Test func everyTokenFormatCompilesAndHasATest() {
-        // A new row in `tokenFormats` needs its own test above; this counts them.
-        #expect(SensitiveTextDetector.tokenFormats.count == 8)
-        for format in SensitiveTextDetector.tokenFormats {
-            #expect((try? NSRegularExpression(pattern: format.pattern)) != nil)
+    @Test func everyTokenFormatHasASampleThatGetsItsLabel() {
+        #expect(Set(Self.tokenSamples.map(\.label)) == Set(SensitiveTextDetector.tokenFormats.map(\.label)))
+        #expect(Self.tokenSamples.count == SensitiveTextDetector.tokenFormats.count)
+        for (label, sample) in Self.tokenSamples {
+            let text = "Here it is: \(sample) (keep it safe)"
+            #expect(labels(text) == [label], "\(label)")
+            #expect(SensitiveTextDetector.findings(in: text).first.map { String(text[$0.range]) } == sample, "\(label)")
         }
+    }
+
+    @Test func tokensTooShortOrWithoutTheirShapeAreNot() {
+        #expect(labels(fake("AKIA", 15, "ABCDEFGHIJKLMNOP0123456789")) == [])
+        #expect(labels("ghp_short and xoxp-12345 and AIzaSyA-123") == [])
+        #expect(labels(fake("pk_live_", 24)) == [])  // publishable keys are public
+        #expect(labels("the sk-learn package and task-oriented work") == [])
+        // SSH key type names, not keys.
+        #expect(labels("sk-ecdsa-sha2-nistp256-cert-v01@openssh.com and sk-ssh-ed25519@openssh.com") == [])
+        #expect(labels("eyJhbGciOiJIUzI1NiJ9 alone") == [])
+    }
+
+    @Test func descriptionsUseTheRightArticle() {
+        let findings = SensitiveTextDetector.findings(in: fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789") + " " + fake("npm_", 36))
+        #expect(findings.map(\.description) == ["an AWS key", "an npm token"])
     }
 
     // MARK: Private keys
@@ -78,7 +108,7 @@ nonisolated struct SensitiveTextDetectorTests {
     }
 
     @Test func aKeyInsideAPrivateKeyBlockCountsOnce() {
-        let text = "-----BEGIN PRIVATE KEY-----\nAKIAIOSFODNN7EXAMPLE\n-----END PRIVATE KEY-----"
+        let text = "-----BEGIN PRIVATE KEY-----\n" + fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789") + "\n-----END PRIVATE KEY-----"
         #expect(kinds(text) == [.privateKey])
     }
 
@@ -116,6 +146,66 @@ nonisolated struct SensitiveTextDetectorTests {
         #expect(kinds("ISO8601 and RFC3339 timestamps") == [])
     }
 
+    // MARK: Context
+
+    @Test func valuesAfterAKeywordAndASeparator() {
+        let cases: [(text: String, value: String, kind: SensitiveFinding.Kind)] = [
+            ("password: Tr0ub4dor&3", "Tr0ub4dor&3", .password),
+            ("DB_PASSWORD=\"S3cr3t-pa55\"", "S3cr3t-pa55", .password),
+            ("{\"password\": \"hunter2\"}", "hunter2", .password),
+            ("mật khẩu: Hoa-Sen-2026", "Hoa-Sen-2026", .password),
+            ("let apiKey = \"9f86d081884c7d659a2feaa0c55ad015\"", "9f86d081884c7d659a2feaa0c55ad015", .secret),
+            ("export SECRET_KEY=8a1f2c9d7e6b5a4f", "8a1f2c9d7e6b5a4f", .secret),
+            ("stripeSecretKey := \"abc123def456\"", "abc123def456", .secret),
+            ("client_secret: Xy7-Qp2-Lm9", "Xy7-Qp2-Lm9", .secret),
+            ("access_token=Zm9vYmFyYmF6", "Zm9vYmFyYmF6", .secret),
+            ("AccountKey=Ab12Cd34Ef56==;", "Ab12Cd34Ef56==", .secret),
+        ]
+        for (text, value, kind) in cases {
+            #expect(matches(text) == [value], "\(text)")
+            #expect(kinds(text) == [kind], "\(text)")
+        }
+    }
+
+    @Test func plainSentences() {
+        #expect(matches("By the way, my password is hunter2.") == ["hunter2"])
+        #expect(matches("Mật khẩu là Hoa-Sen-2026 nhé") == ["Hoa-Sen-2026"])
+        #expect(matches("The password is required and the token is expired.") == [])
+    }
+
+    @Test func authorizationHeadersAndURLs() {
+        #expect(matches("-H 'Authorization: Basic dXNlcjpwYXNz'") == ["dXNlcjpwYXNz"])
+        #expect(labels("Authorization: Bearer 8a1f2c9d7e6b5a4f3e2d") == ["sign-in token"])
+        #expect(matches("postgres://admin:S3cr3t-pa55@db.internal:5432/app") == ["S3cr3t-pa55"])
+        #expect(kinds("mongodb://app:Pa55w0rd@cluster0.example.net") == [.password])
+    }
+
+    @Test func aKnownFormatWinsOverContext() {
+        let key = fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789")
+        #expect(labels("aws_access_key_id = \(key)") == ["AWS key"])
+    }
+
+    @Test func namesCodeAndExamplesAreNotValues() {
+        let texts = [
+            "password: required", "token: Each request needs a token.", "Password: Enter your password.",
+            "let token = placeholder(hidden.count)", "apiKey = State(initialValue: key)", "token = config.token",
+            "password = newPassword", "password = NewPassword", "password = DEFAULT_PASSWORD", "kind: isPassword ? .password : .secret",
+            "API_KEY=${API_KEY}", "TOKEN=$GITHUB_TOKEN", "password: {{ password }}", "password=%s", "password: <your-password>",
+            "password: ********", "Bearer sk-proj-•••••3f9a", "postgres://user:password@localhost/db",
+            "[protocol://][user[:password]@]proxyhost[:port]", "passport: X12345678", "bypass=abc123def",
+            "password_hash: 5f4dcc3b5aa765d61d8327deb882cf99",
+        ]
+        for text in texts {
+            #expect(labels(text) == [], "\(text)")
+        }
+    }
+
+    @Test func shortValuesAreNot() {
+        #expect(SensitiveTextDetector.minimumValueLength == 6)
+        #expect(labels("password: ab1") == [])
+        #expect(labels("password: abc123") == ["password"])
+    }
+
     // MARK: Concealed copies
 
     @Test func concealedCopyIsAPasswordWhateverItLooksLike() {
@@ -135,6 +225,7 @@ nonisolated struct SensitiveTextDetectorTests {
             "UUID 123e4567-e89b-12d3-a456-426614174000, SHA-256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
             "Price: 1,250,000 VND. Tracking number 1Z999AA10123456784.",
             "The task-oriented sk-learn guide uses AIza as an example prefix.",
+            "Forgot your password? Reset it from the sign-in page.",
         ]
         for text in texts {
             #expect(kinds(text) == [], "\(text)")
@@ -142,8 +233,8 @@ nonisolated struct SensitiveTextDetectorTests {
     }
 
     @Test func severalFindingsInOrder() {
-        let text = "card 4111111111111111 then key AKIAIOSFODNN7EXAMPLE"
-        #expect(kinds(text) == [.cardNumber, .awsKey])
+        let text = "card 4111111111111111 then key " + fake("AKIA", 16, "ABCDEFGHIJKLMNOP0123456789")
+        #expect(kinds(text) == [.cardNumber, .token])
     }
 }
 
