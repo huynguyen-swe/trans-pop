@@ -65,9 +65,10 @@ struct SensitivePromptView: View {
             ForEach(Array(prompt.options.enumerated()), id: \.offset) { _, option in
                 row(option)
                 if let note = option.note, !option.isEnabled {
+                    // As dim as the choice it explains.
                     Text(note)
                         .font(.system(size: 11))
-                        .foregroundStyle(PopupGray.secondary)
+                        .foregroundStyle(PopupGray.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10)
                         .padding(.bottom, 3)
@@ -136,21 +137,3 @@ struct SensitivePromptView: View {
     }
 }
 
-/// The system's secondary and tertiary label grays for the current appearance, as plain colors.
-/// SwiftUI's `.secondary` / `.tertiary` (and the system label colors themselves) are drawn vibrant on
-/// a visual effect material, so their shade follows the windows behind the popup.
-enum PopupGray {
-    static let secondary = Color(nsColor: plain(.secondaryLabelColor))
-    static let tertiary = Color(nsColor: plain(.tertiaryLabelColor))
-
-    /// `color` resolved for each appearance into ordinary RGB, which AppKit doesn't draw vibrant.
-    private static func plain(_ color: NSColor) -> NSColor {
-        NSColor(name: nil) { appearance in
-            var resolved = color
-            appearance.performAsCurrentDrawingAppearance {
-                resolved = color.usingColorSpace(.sRGB) ?? color
-            }
-            return resolved
-        }
-    }
-}

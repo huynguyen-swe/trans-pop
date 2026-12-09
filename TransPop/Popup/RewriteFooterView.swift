@@ -52,7 +52,7 @@ struct RewriteFooterView: View {
                         .accessibilityHint("Tab")
                     } else {
                         Text(presentation.changeCountLabel)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PopupGray.secondary)
                             .fixedSize()
                     }
                 }
