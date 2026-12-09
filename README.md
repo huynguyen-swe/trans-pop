@@ -8,6 +8,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Translate from any of 33 languages (or detect the language) into any of them.
 - **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), Translate screen area, and Select text in screen area. Results can **Replace** the selection.
 - Grammar and polish run on the Mac with Apple Intelligence by default (Apple silicon only), or with your own LLM service (API URL, key and model).
+- Keys, sign-in tokens, card numbers and passwords copied from a password manager are caught on the Mac before anything is sent: TransPop asks whether to do it on this Mac (↩), hide them and send the rest (⌘↩), or send anyway (⇧⌘↩).
 - No third-party dependencies: Apple frameworks only.
 
 <table>
@@ -146,7 +147,8 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
 6. **Action menu (⌥E)**: grabs the selection first, then shows the menu in the popup panel; the chosen action reuses that selection.
 7. **Fix grammar and polish**: a shared layer sends the text to the model inside a randomly named tag (so the text can't pose as instructions), cleans up the answer and checks it (same language, enough of your words kept, a sensible length) before showing the changes. Fix grammar falls back to spelling only (`NSSpellChecker`) when no model can be used.
-8. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
+8. **Sensitive text**: before text goes to Google or a custom LLM, `SensitiveTextDetector` looks for published key formats, private keys, authorization headers, database connection strings, card numbers (Luhn), IBANs and password-manager copies, with patterns and checksums on the Mac. Flagged text waits for your choice; hidden parts go out as `[[1]]` placeholders and are put back in the answer.
+9. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
 
 The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
@@ -158,6 +160,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
+- **Sensitive text**: with the check on (Settings → Privacy, on by default), text that contains a key, a sign-in token, a card number or a password copied from a password manager isn't sent until you choose. "On this Mac" uses Apple Translation or Apple Intelligence; "Hide it" sends the text with those parts replaced by placeholders. Results of such text aren't cached, never fall back to the other engine, and say where they were processed. Passwords written as plain words ("password: …") and keys with no published format aren't detected.
 - **Updates**: about once a week (unless you turn it off) and when you click Check for Updates, TransPop asks GitHub's API for the latest release. GitHub sees your IP and TransPop's version, nothing else. The update itself is downloaded from GitHub only after you click Update Now.
 
 ## Project layout
@@ -170,6 +173,7 @@ TransPop/
   TextGrab/     reading the selection, clipboard backup/restore, text cleanup
   Translate/    engines, direction rules, language detection, chunking, cache
   Popup/        popup panel, placement, dictionary view, speech
+  Privacy/      sensitive text check, hiding and restoring, the warning's model
   Settings/     settings model, Settings window, language picker, shortcut recorder
   Update/       update check, download, signature check, install
 TransPopTests/  unit tests (Swift Testing)
@@ -192,7 +196,7 @@ Debug builds also accept launch arguments for checks without selecting text, e.g
 - Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
 - Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
 - Screen areas: Vision sometimes misreads Vietnamese letters with a horn (ư, ơ); Google usually still translates the sentence correctly. Greek, Hebrew, Hungarian, Khmer, Lao and Filipino can't be read from the screen. The very first ⌥⇧D on a Mac can take 10–30 seconds while Vision prepares its model, once.
-- Requests to the Google endpoint use TLS 1.2: from an app bundle over TLS 1.3 they get HTTP 429.
+- Requests to the Google endpoint use TLS 1.2: in November 2026 Google answered TLS 1.3 requests from app bundles with HTTP 429 (see DESIGN.md).
 
 ## License
 

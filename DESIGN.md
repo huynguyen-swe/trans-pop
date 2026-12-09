@@ -30,6 +30,8 @@ Services menu ──► text delivered by macOS (not built) ─────┘
                                        └──► Select text in screen area ──► read text + Copy / translate / Translate to… / Fix grammar / Polish ──► popup (Copy · Back)
 ```
 
+Before any of these sends text to Google or a custom LLM, the sensitive text check runs on the Mac; flagged text waits for the user's choice (see "11. Sensitive text").
+
 Clipboard snapshot/restore is only used by the hotkey path, and only when Accessibility cannot read the selection.
 
 ### 1. Trigger
@@ -217,7 +219,7 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 | Error | One short line in secondary text color, e.g. "No text selected." or "No text found in the selected area." |
 | Permission missing | What is needed and why + a link. Accessibility (⌥D): "Grant access ›" asks macOS, which shows its own dialog with "Open System Settings". Screen Recording (⌥⇧D): "Open System Settings ↗" (macOS shows its dialog only the first time) |
 
-If the fallback engine was used, the popup looks the same; it is not announced.
+If the fallback engine was used, the popup looks the same; it is not announced. Results of text the sensitive text check flagged are the exception: they say where they were processed (see "11. Sensitive text").
 
 **Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
 
@@ -256,6 +258,7 @@ Visual rules:
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
 | | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines." |
 | | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
+| Privacy | Check for sensitive text before sending | Toggle, **on**. Subtitle: "Keys, sign-in tokens, card numbers and passwords copied from a password manager stay on this Mac unless you choose to send them." See "11. Sensitive text" |
 | General | Launch at login | Toggle (`SMAppService`) |
 | Updates | Check for updates automatically | Toggle, **on**. Subtitle: "Once a week, TransPop asks GitHub for the latest release. Updates are installed only when you click Update Now." |
 | | Status line | "Last checked ‹date›." / "Checking…" / "TransPop ‹version› is the latest version." / "Couldn't check for updates (‹reason›)." + **Check for Updates**. With an update known: "TransPop ‹version› is available (you have ‹current›)." + "Release notes ↗" + **Skip This Version** · **Update Now** (or **Download ↗**); see "10. Updates" |
@@ -342,6 +345,7 @@ Two independent choices in Settings:
 - Both fail → the popup shows the primary engine's error.
 - Toggle off → the primary engine's error is shown directly.
 - Fallback use is not announced in the popup.
+- Text the sensitive text check flagged never falls back (see "11. Sensitive text").
 
 **Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Dictionary" button. Sentences never contact the dictionary engine.
 
@@ -428,7 +432,7 @@ Select text in screen area   ⇧S
 Code layout: a shared `Rewrite/` layer runs any `RewriteTask` (instructions, task line, pieces, output rules) with any `RewriteModel`; `Grammar/` and `Polish/` hold each feature's task, service, result, errors and presentation. Mechanism shared, policy per feature.
 
 **Engines** (Settings → Engines → Grammar engine):
-1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings". Temporary problems (offline, timeout, 408/429/5xx) are shown too: "Your LLM couldn't be reached (‹reason›). Try again later." **The engines never stand in for each other** (decided 2026-12-02): a fallback would hide a wrong key, send text somewhere the user didn't pick, and hit Apple Intelligence's smaller limit for long texts.
+1. **Custom LLM**, when chosen: the user's API URL, key and model in the widely supported chat completions format (`POST <API URL>/chat/completions`, `Authorization: Bearer <key>` when there is one, `{"model", "messages": [system, user], "temperature": 0, "max_tokens"}`, answer in `choices[0].message.content`). Plain text answers, no structured output (support differs between servers; the output rules do the checking). Key in the Keychain (generic password, never in `UserDefaults`, never logged); `https` only, `http` allowed for `localhost`, `127.0.0.1`, `[::1]`. Ephemeral session, 20 s timeout. Settings problems (401/403 "The API key was refused.", 404 "Check the API URL and model.", other 4xx with the service's message, unreadable answers) are shown with "Open Settings". Temporary problems (offline, timeout, 408/429/5xx) are shown too: "Your LLM couldn't be reached (‹reason›). Try again later." **The engines never stand in for each other** (decided 2026-12-02): a fallback would hide a wrong key, send text somewhere the user didn't pick, and hit Apple Intelligence's smaller limit for long texts. One exception, by the user's choice for one request: for text the sensitive text check flagged, ↩ in the warning runs Apple Intelligence instead of the custom LLM (see "11. Sensitive text").
 2. **Apple Intelligence** (Foundation Models, the default; on the Mac, nothing sent): one `LanguageModelSession` per request, greedy sampling, guided output, `maximumResponseTokens`. `prewarm()` when the action menu opens.
    - **Guided output stays** (decided 2026-12-04): plain output was measured and answered or followed the text more often ("Paris", "PWNED"); the output rules catch those, but the risk isn't wanted.
    - **Permissive guardrails** (`SystemLanguageModel(guardrails: .permissiveContentTransformations)`, both features): they transform the user's own text, which is what that mode is for. With the default guardrails macOS 26 threw `guardrailViolation` for ordinary sentences ("you is the idioest", the fix contains "idiot"), and macOS 27 avoided the word ("idiom").
@@ -485,6 +489,40 @@ Plan 4 (`plans/auto-update.md`). TransPop finds new releases and, on **Update No
 **Privacy.** About once a week (unless turned off) and on Check for Updates, one request to `api.github.com`: GitHub sees the IP and the app version in `User-Agent`; no ID, settings or text. The disk image comes from GitHub's release storage, only after Update Now.
 
 Measured (2026-12-05, M4, macOS 27, `--selftest-update-install` and `--selftest-update-now`): a 0.9 disk image built and signed like `make-dmg.sh` installed over a copy of 0.4.1 (copy 3 ms, verify 13 ms); a Release copy of this code at 0.4.0 found 0.4.1 on GitHub, downloaded it (1.8 MB), verified, replaced itself and relaunched as 0.4.1, with no quarantine attribute on the result and the work folder gone. Ad hoc signed, Apple-signed and tampered apps are refused (unit tests).
+
+### 11. Sensitive text
+
+Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the Mac. When it finds a key, a password or a card number, it **sends nothing** and asks in the popup (plan 6).
+
+**What is found** (`TransPop/Privacy/SensitiveTextDetector.swift`, the only place that decides): plain patterns and checksums, no model.
+
+- **Formats services publish**: one table of 39 rows, each naming its service ("a GitLab token"): AWS, GitHub, GitLab, Slack, Stripe, Google (API keys, OAuth), npm, PyPI, Hugging Face, Docker, SendGrid, Shopify, Notion, Groq, Twilio, DigitalOcean, Atlassian, Linear, Postman, Mailgun, Square, Databricks, Supabase, Telegram bots, Replicate, Mapbox, Doppler, Vault, Terraform Cloud, Pulumi, New Relic, Sentry, age, `sk-` keys (OpenAI, Anthropic and others; upper case and a digit required, so SSH key type names such as `sk-ecdsa-…@openssh.com` aren't keys), JSON Web Tokens. Fixed data: a new format needs a row and a test.
+- **Shapes not tied to a service**: private key blocks (PEM, OpenSSH, PGP; to the END line or the end of the text), `Authorization: Basic|Bearer …`, the password in `mongodb://`, `mongodb+srv://`, `mysql://`, `postgres://`, `postgresql://` connection strings. A header or connection string value must look real: 6+ characters of two kinds, not a template (`${…}`, `$VAR`, `{{…}}`, `%s`, `<…>`), a mask (`•`, `…`, `***`), a member or dotted name or a bare identifier; brackets are syntax (`[user[:password]@]host`).
+- **Card numbers**: 13–19 digits (single spaces or dashes, one kind), first digit 2–6, Luhn check. Brand prefixes and lengths aren't checked (decided 2026-12-09); a 13–19-digit order number starting with 2–6 passes about one time in ten.
+- **IBANs**: country code, check digits, 15–34 characters, mod 97.
+- **Concealed copies**: when the grab copied the text (Edit → Copy or ⌘C) and the copy carried `org.nspasteboard.ConcealedType` (password managers set it), the whole text is a password.
+- **Not found, by decision (2026-12-09)**: values after words such as "password:", "api_key =", "mật khẩu là" (built, measured, dropped by the user: text sent for translation rarely holds them), random-looking strings without a format (a hex key can't be told from a commit hash: settings quiet enough for ordinary docs missed over a third of random passwords and every hex key), email addresses and phone numbers, text sensitive by its meaning.
+- **Measured** (2026-12-09, `--selftest-sensitive-file`): 1 alarm in 7,124 paragraphs of this repo's docs, commits and code and 21 man pages about passwords and tokens (a real test card number in a comment); 210/210 generated headers and connection strings. Time: 3.4 ms for 20,000 characters (debug build), ~40 µs for a sentence, off the main thread. Token patterns run one by one (one joined pattern was 14 times slower); the connection string scan starts at `://`.
+
+**When it asks.** Translation with Google asks; Apple as the engine runs on the Mac without asking (and never falls back to Google). Fix grammar and Polish ask only with a custom LLM. Every path meets in `AppDelegate.translate` / `rewrite`: ⌥D, the action menu, Translate to…, the menu bar items, ⌥⇧D and the actions on text read from a screen area. Settings → Privacy → "Check for sensitive text before sending" (on) turns the check off.
+
+**The warning** (`PopupState.sensitive`, `SensitivePromptView`): a lock on a light orange circle, the finding in bold ("Looks like an API key", or several: "Looks like a card number and an AWS key"), "Nothing has been sent yet." under it, and an excerpt in a small monospaced box: the finding's line, at most 24 characters each side (about one line), cut at spaces, the secret shown as its first and last characters (at most a quarter, at most 4 each), a private key as its first line, a password as `••••••••`. Then three choices, one key each:
+
+| Key | Translation | Fix grammar / Polish (custom LLM) |
+|---|---|---|
+| ↩ | Translate on this Mac (Apple) | Fix grammar / Polish on this Mac (Apple Intelligence); without it, "Fix spelling only on this Mac" |
+| ⌘↩ | Hide it and translate with Google | Hide it and fix grammar / polish with ‹LLM host› |
+| ⇧⌘↩ | Translate with Google anyway | Fix grammar / Polish with ‹LLM host› anyway |
+
+- A choice that can't run is dimmed with the reason under the list (Apple has no installed pair; Apple Intelligence isn't available for Polish; the whole text is the secret, so hiding leaves nothing). Titles stay on one line; a long host is shortened in the middle.
+- Esc closes; ⌫ goes back to text read from a screen area; ⌘C copies nothing. No remembered choice: every flagged text asks again.
+- A failed choice shows the warning again with a warning sign on a light red circle, the reason as the title, what happened to the text under it ("Nothing was sent. …", "The API key was never sent."), and the other choices.
+
+**Flagged text afterwards** (`TranslationService.translateFlagged`, `RewriteRoute`): no cache, no fallback, no Google dictionary request (Apple), no dictionary view. The result has a small gray row at the bottom right, under the footer: "Processed by Apple Translation on this Mac", "Processed by Apple Intelligence on this Mac", "Spelling checked on this Mac", "Processed by Google · API key hidden", "Processed by ‹LLM host›". Other popups are unchanged.
+
+**Hide it and send** (`SensitiveTextMask`): each finding becomes `[[1]]`, `[[2]]`, …; the answer must hold each exactly once, then the originals go back in one pass and are marked with a light gray background (Copy and Replace use the restored text). Otherwise the warning says the hidden part couldn't be put back; nothing is guessed. `[[n]]` was measured: Google kept it in 38/38 sentences across en → vi, ja, zh-CN, fr and vi → en (`#n#` 35/38). A custom LLM is told to keep placeholders and answers that drop or repeat one are rejected (`PlaceholderKeepingTask`); not measured against a real LLM yet.
+
+Debug checks: `--selftest-sensitive "<text>"`, `--selftest-sensitive-file <path>`, `--selftest-popup-sensitive <case> --snapshot <png>`, `--selftest-sensitive-flow on-mac|hide|anyway "<text>"`.
 
 ## Google `gtx` endpoint (unofficial, tested)
 
@@ -699,7 +737,7 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 
 **M7. Cache**
 - In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
-- Not cached: failures, answers from the fallback engine (so the primary is tried again next time), and single words whose dictionary data didn't arrive.
+- Not cached: failures, answers from the fallback engine (so the primary is tried again next time), single words whose dictionary data didn't arrive, and text the sensitive text check flagged (neither the text nor its result is kept).
 - Done when: repeating a lookup returns instantly without a network request.
 - Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.
 
