@@ -82,11 +82,12 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         let hideEnabled = !masked.isOnlyPlaceholders
         if !hideEnabled { notes.append("The whole text is the \(kinds), so there's nothing left to send.") }
 
-        let anywayTitle = switch work {
-        case .translate: "Translate with \(destination) anyway"
-        case .fixGrammar: "Fix grammar with \(destination) anyway"
-        case .polish: "Polish with \(destination) anyway"
+        let action = switch work {
+        case .translate: "translate with \(destination)"
+        case .fixGrammar: "fix grammar with \(destination)"
+        case .polish: "polish with \(destination)"
         }
+        let anywayTitle = action.prefix(1).uppercased() + action.dropFirst() + " anyway"
         let found = Self.descriptionPhrase(findings)
         return SensitivePrompt(
             title: "Looks like \(found)",
@@ -94,7 +95,7 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
             excerpt: findings.first.map { excerpt(of: text, around: $0) },
             options: [
                 Option(choice: .onThisMac, title: onThisMacTitle, isEnabled: onThisMacEnabled),
-                Option(choice: .hideAndSend, title: "Hide it and send", isEnabled: hideEnabled),
+                Option(choice: .hideAndSend, title: "Hide it and \(action)", isEnabled: hideEnabled),
                 Option(choice: .sendAnyway, title: anywayTitle, isEnabled: true),
             ],
             notes: notes,

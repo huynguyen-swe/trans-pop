@@ -95,7 +95,10 @@ struct SensitivePromptView: View {
     private func row(_ option: SensitivePrompt.Option) -> some View {
         let highlighted = option.isEnabled && option.choice == highlightedChoice
         return HStack {
+            // One line: a long LLM host is shortened in the middle.
             Text(option.title)
+                .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: 12)
             Text(option.choice.keyLabel)
                 .font(.system(size: 12))

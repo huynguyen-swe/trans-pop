@@ -41,7 +41,7 @@ Status is tracked in [README.md](README.md).
    …Authorization: Bearer sk-proj-•••••3f9a and then call…
 
    Translate on this Mac                  ↩
-   Hide it and send                      ⌘↩
+   Hide it and translate with Google     ⌘↩
    Translate with Google anyway         ⇧⌘↩
                                    Esc to close
 ```
@@ -52,7 +52,7 @@ Status is tracked in [README.md](README.md).
 | Key | Translate (Google) | Fix grammar / Polish (custom LLM) |
 |---|---|---|
 | ↩ | Translate on this Mac (Apple) | Fix grammar on this Mac / Polish on this Mac (Apple Intelligence); without Apple Intelligence: Fix spelling only on this Mac |
-| ⌘↩ | Hide it and send | Hide it and send |
+| ⌘↩ | Hide it and translate with Google | Hide it and fix grammar with ‹LLM host› / Hide it and polish with ‹LLM host› |
 | ⇧⌘↩ | Translate with Google anyway | Fix grammar with ‹LLM host› anyway / Polish with ‹LLM host› anyway |
 
 - Esc closes; clicks work. A choice that can't run is dimmed with the reason under it: Apple has no installed pair ("Apple can't translate ‹from› → ‹into› on this Mac."), or the whole text is the secret, so hiding it leaves nothing to send.
@@ -106,7 +106,7 @@ Status is tracked in [README.md](README.md).
 - Hide it and send is in from the start.
 - One switch to turn the check off; no separate "keep everything on this Mac" switch (fallback, dictionary and speaker behave as usual for text that isn't flagged).
 - The source label appears only on results of flagged text.
-- Keys: ↩ on this Mac, ⌘↩ hide it and send, ⇧⌘↩ send anyway; the labels name the action ("Translate with Google anyway", "Fix grammar with ‹LLM host› anyway").
+- Keys: ↩ on this Mac, ⌘↩ hide it and send, ⇧⌘↩ send anyway; the labels name the action ("Hide it and translate with Google", "Translate with Google anyway", "Fix grammar with ‹LLM host› anyway"; decided 2026-12-09, "Hide it and send" read too stiff).
 - These change earlier decisions in `DESIGN.md` for flagged text only: "The engines never stand in for each other" (↩ picks Apple Intelligence for one request when a custom LLM is chosen; text too long for Apple Intelligence shows its usual length error), ⌥D's one-press result, fallback, the Google dictionary for Apple translations, and the translation cache.
 
 ## Left out

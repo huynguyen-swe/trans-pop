@@ -15,7 +15,7 @@ struct SensitivePromptTests {
         #expect(prompt.title == "Looks like an AWS key")
         #expect(prompt.detail == "Nothing has been sent yet.")
         #expect(!prompt.isProblem)
-        #expect(prompt.options.map(\.title) == ["Translate on this Mac", "Hide it and send", "Translate with Google anyway"])
+        #expect(prompt.options.map(\.title) == ["Translate on this Mac", "Hide it and translate with Google", "Translate with Google anyway"])
         #expect(prompt.options.allSatisfy { $0.isEnabled })
         #expect(prompt.notes.isEmpty)
         #expect(SensitiveChoice.allCases.map(\.keyLabel) == ["↩", "⌘↩", "⇧⌘↩"])
@@ -24,10 +24,11 @@ struct SensitivePromptTests {
     @Test func rewriteChoicesNameTheLLMHost() {
         let polish = SensitivePrompt.make(work: .polish, text: text, findings: findings,
                                           destination: "api.example.com", onThisMacAvailable: true)
-        #expect(polish.options.map(\.title) == ["Polish on this Mac", "Hide it and send", "Polish with api.example.com anyway"])
+        #expect(polish.options.map(\.title) == ["Polish on this Mac", "Hide it and polish with api.example.com", "Polish with api.example.com anyway"])
         let grammar = SensitivePrompt.make(work: .fixGrammar, text: text, findings: findings,
                                            destination: "api.example.com", onThisMacAvailable: true)
-        #expect(grammar.options.last?.title == "Fix grammar with api.example.com anyway")
+        #expect(grammar.options.map(\.title).dropFirst().elementsEqual(
+            ["Hide it and fix grammar with api.example.com", "Fix grammar with api.example.com anyway"]))
     }
 
     @Test func withoutAppleOnThisMacIsDimmedWithTheReason() {
