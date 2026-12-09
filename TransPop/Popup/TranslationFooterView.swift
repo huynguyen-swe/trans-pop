@@ -18,7 +18,7 @@ struct TranslationFooterView: View {
     var processedBy: String? = nil
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2) {
             actions
             if let processedBy { ProcessedByLabelView(text: processedBy) }
         }
@@ -59,7 +59,8 @@ struct TranslationFooterView: View {
     }
 }
 
-/// The small gray row under the result of flagged text, on the right (plan 6).
+/// The small gray row under the result of flagged text, lined up with the buttons on the left (plan 6;
+/// on the right it looked off-center under a short result).
 struct ProcessedByLabelView: View {
     var text: String
 
@@ -69,6 +70,6 @@ struct ProcessedByLabelView: View {
             .foregroundStyle(.tertiary)
             .lineLimit(1)
             .truncationMode(.middle)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

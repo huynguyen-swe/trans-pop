@@ -73,7 +73,7 @@ Following how a large code host scans pushes for secrets without a model: format
 - **No fallback.** If the engine that runs (Apple after ↩, Google or the LLM after ⌘↩ / ⇧⌘↩) fails, the popup shows its error and the choices still possible. It never moves on to the other engine by itself.
 - **No Google dictionary request** for a flagged single word; the speaker uses the macOS voice only.
 - **Not cached**: the translation cache never holds flagged text or its result.
-- **Source label**: results of flagged text get one small gray row at the bottom right, under the footer (11 pt, tertiary color): "Processed by Apple Translation on this Mac", "Processed by Apple Intelligence on this Mac", "Processed by Google · API key hidden", "Processed by ‹LLM host› · API key hidden", "Processed by Google" (after ⇧⌘↩). Other popups are unchanged; fallback stays unannounced there.
+- **Source label**: results of flagged text get one small gray row under the footer, on the left like the buttons (11 pt, tertiary color; first on the right, moved left 2026-12-09 because it looked off-center under a short result): "Processed by Apple Translation on this Mac", "Processed by Apple Intelligence on this Mac", "Processed by Google · API key hidden", "Processed by ‹LLM host› · API key hidden", "Processed by Google" (after ⇧⌘↩). Other popups are unchanged; fallback stays unannounced there.
 
 ## Hide it and send
 
