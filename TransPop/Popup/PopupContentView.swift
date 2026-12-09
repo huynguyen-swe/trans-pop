@@ -19,6 +19,8 @@ enum PopupState: Equatable {
     case languageList(LanguageChooser)
     /// "Select text in screen area": the text read from the area, with the actions to run on it.
     case readText(String, ActionMenuModel)
+    /// Text that looks sensitive, held back: what was found and the choices (plan 6).
+    case sensitive(SensitivePrompt)
     /// A custom LLM settings problem, shown with an "Open Settings" link.
     case settingsProblem(String)
     case message(String)
@@ -37,6 +39,7 @@ enum PopupState: Equatable {
         case .result(let translation): translation.text
         case .rewrite(let presentation): presentation.output
         case .actionMenu, .languageList: ""
+        case .sensitive(let prompt): prompt.message
         case .readText(let text, _): text
         case .settingsProblem(let text): text
         case .message(let text): text
@@ -55,7 +58,7 @@ enum PopupState: Equatable {
     /// Loading and messages use the secondary text color; results use the primary one.
     var isSecondary: Bool {
         switch self {
-        case .result, .rewrite, .actionMenu, .languageList, .readText: false
+        case .result, .rewrite, .actionMenu, .languageList, .readText, .sensitive: false
         default: true
         }
     }
@@ -165,20 +168,40 @@ final class PopupContentView: NSView {
 
     /// Shows a rewrite result (marked or clean text, then the footer) and returns the size the popup
     /// needs, capped at `maxHeight` (the text scrolls beyond that; the footer stays visible).
-    func applyRewrite(_ presentation: RewritePresentation, maxHeight: CGFloat,
+    /// - Parameter marking: Parts of the text to mark as not sent (restored secrets, plan 6).
+    func applyRewrite(_ presentation: RewritePresentation, maxHeight: CGFloat, marking: [String] = [],
                       footer: @escaping (CGFloat?) -> RewriteFooterView) -> CGSize {
         let base = Self.attributes(color: .labelColor)
         let showsFooter = !footer(nil).isEmpty
-        return applyText(MarkedText.attributed(presentation, base: base), maxHeight: maxHeight,
+        return applyText(Self.marking(marking, in: MarkedText.attributed(presentation, base: base)), maxHeight: maxHeight,
                          footer: showsFooter ? { AnyView(footer($0)) } : nil)
     }
 
     /// Shows a translation with a footer of actions (Copy, Replace, Dictionary) instead of the
     /// single link, and returns its size.
-    func applyTranslation(_ text: String, maxHeight: CGFloat,
+    /// - Parameter marking: Parts of the text to mark as not sent (restored secrets, plan 6).
+    func applyTranslation(_ text: String, maxHeight: CGFloat, marking: [String] = [],
                           footer: @escaping (CGFloat?) -> TranslationFooterView) -> CGSize {
-        applyText(NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor)),
-                  maxHeight: maxHeight, footer: { AnyView(footer($0)) })
+        let attributed = NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor))
+        return applyText(Self.marking(marking, in: attributed), maxHeight: maxHeight, footer: { AnyView(footer($0)) })
+    }
+
+    /// A light gray background behind every occurrence of each of `parts`.
+    static func marking(_ parts: [String], in text: NSAttributedString) -> NSAttributedString {
+        guard !parts.isEmpty else { return text }
+        let marked = NSMutableAttributedString(attributedString: text)
+        let string = text.string as NSString
+        for part in parts where !part.isEmpty {
+            var searchRange = NSRange(location: 0, length: string.length)
+            while true {
+                let found = string.range(of: part, options: [], range: searchRange)
+                guard found.location != NSNotFound else { break }
+                marked.addAttribute(.backgroundColor, value: NSColor.quaternaryLabelColor, range: found)
+                let next = found.location + found.length
+                searchRange = NSRange(location: next, length: string.length - next)
+            }
+        }
+        return marked
     }
 
     /// Text (scrolling beyond `maxHeight`) with an optional SwiftUI footer under it.
@@ -266,6 +289,11 @@ final class PopupContentView: NSView {
 
     /// Shows the action menu and returns its size.
     func applyMenu(_ view: ActionMenuView) -> CGSize {
+        applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
+    }
+
+    /// Shows the sensitive text warning and returns its size.
+    func applySensitivePrompt(_ view: SensitivePromptView) -> CGSize {
         applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
     }
 

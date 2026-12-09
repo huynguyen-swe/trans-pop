@@ -27,6 +27,16 @@ nonisolated enum SensitiveTextMask {
         "[[\(index)]]"
     }
 
+    /// Told to a model that rewrites text with placeholders in it.
+    static let keepPlaceholdersInstruction =
+        "Parts of the text were replaced by placeholders such as [[1]]. Keep every placeholder exactly as it is, once, where it belongs."
+
+    /// The placeholders in `text`, in order.
+    static func placeholders(in text: String) -> [String] {
+        let pattern = /\[\[[0-9]+\]\]/
+        return text.matches(of: pattern).map { String(text[$0.range]) }
+    }
+
     static func hide(_ text: String, findings: [SensitiveFinding],
                      placeholder: (Int) -> String = placeholder) -> MaskedText {
         var result = ""

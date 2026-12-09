@@ -61,6 +61,16 @@ final class AppSettings {
     }
     @ObservationIgnored private let keychain: KeychainStore
 
+    /// Check text for passwords, keys and card numbers before it leaves the Mac (plan 6). On by default.
+    var checksSensitiveText: Bool {
+        didSet { defaults.set(checksSensitiveText, forKey: Key.checksSensitiveText) }
+    }
+
+    /// Where the custom LLM's requests go ("api.example.com"), for the sensitive text warning.
+    var customLLMHost: String {
+        URL(string: customLLMURL)?.host() ?? "your LLM"
+    }
+
     /// The custom LLM's settings with its key, read from the Keychain each time.
     var customLLM: CustomLLMConfiguration {
         CustomLLMConfiguration(apiURL: customLLMURL, apiKey: keychain.read() ?? "", model: customLLMModel)
@@ -85,6 +95,7 @@ final class AppSettings {
         static let rewriteEngine = "grammar.engine"
         static let customLLMURL = "customLLM.url"
         static let customLLMModel = "customLLM.model"
+        static let checksSensitiveText = "privacy.checkSensitiveText"
     }
 
     init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
@@ -93,6 +104,7 @@ final class AppSettings {
         rewriteEngine = defaults.string(forKey: Key.rewriteEngine).flatMap(RewriteEngineKind.init(rawValue:)) ?? .appleIntelligence
         customLLMURL = defaults.string(forKey: Key.customLLMURL) ?? ""
         customLLMModel = defaults.string(forKey: Key.customLLMModel) ?? ""
+        checksSensitiveText = defaults.object(forKey: Key.checksSensitiveText) as? Bool ?? true
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }
