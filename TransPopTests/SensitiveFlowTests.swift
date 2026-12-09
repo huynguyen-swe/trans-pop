@@ -93,6 +93,17 @@ struct SensitivePromptTests {
         #expect(prompt.highlighted == .hideAndSend)
     }
 
+    @Test func aHighlightedChoiceRunsByReturnOnly() {
+        var prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings,
+                                          destination: "Google", onThisMacAvailable: true)
+        #expect(prompt.runsByShortcut(.hideAndSend))
+        #expect(prompt.runsByShortcut(.sendAnyway))
+        #expect(!prompt.runsByShortcut(.onThisMac))  // no shortcut of its own
+        prompt.moveHighlight(by: 1)
+        #expect(!prompt.runsByShortcut(.hideAndSend))  // shows ↩ now
+        #expect(prompt.runsByShortcut(.sendAnyway))
+    }
+
     @Test func dimmedChoicesAreSkippedAndNeverHighlighted() {
         var prompt = SensitivePrompt.make(work: .translate, text: key, findings: SensitiveTextDetector.findings(in: key),
                                           destination: "Google", onThisMacAvailable: false)

@@ -401,7 +401,7 @@ final class PopupController {
         case [.command, .shift]: choice = .sendAnyway
         default: return false
         }
-        if prompt.option(choice) != nil { onSensitiveChoice?(choice) }
+        if prompt.runsByShortcut(choice) { onSensitiveChoice?(choice) }
         return true
     }
 

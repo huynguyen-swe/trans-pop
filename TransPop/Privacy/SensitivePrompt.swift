@@ -9,8 +9,8 @@ nonisolated enum SensitiveChoice: CaseIterable, Sendable {
     /// ⇧⌘↩: send it as it is.
     case sendAnyway
 
-    /// The shortcut that runs this choice wherever the highlight is; "on this Mac" has none (it is
-    /// where the highlight starts, so Return runs it).
+    /// The shortcut that runs this choice while another one is highlighted; "on this Mac" has none
+    /// (it is where the highlight starts, so Return runs it).
     var directKeyLabel: String? {
         switch self {
         case .onThisMac: nil
@@ -71,6 +71,12 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
             return
         }
         highlighted = enabled[min(max(index + step, 0), enabled.count - 1)]
+    }
+
+    /// Whether `choice`'s own shortcut (⌘↩, ⇧⌘↩) runs it: only when it can run and isn't
+    /// highlighted. The highlighted choice shows ↩ instead, and only Return runs it.
+    func runsByShortcut(_ choice: SensitiveChoice) -> Bool {
+        choice.directKeyLabel != nil && option(choice) != nil && highlighted != choice
     }
 
     /// Highlights `choice` when it can run (the pointer moved over it).
