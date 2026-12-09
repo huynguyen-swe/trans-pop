@@ -34,11 +34,30 @@ struct TranslationService {
         if let cached = cache?.value(for: key) {
             return cached
         }
-        let outcome = try await translateInPieces(text, preferences: preferences)
+        let outcome = try await translateInPieces(text, preferences: preferences, dictionary: true)
         if Self.isCacheable(outcome, text: text) {
             cache?.insert(outcome, for: key)
         }
         return outcome
+    }
+
+    /// Text the sensitive text check flagged (plan 6), with the engine the user picked for it: no
+    /// cache (neither the text nor its result is kept), no fallback to the other engine, and no
+    /// dictionary (for Apple, no Google dictionary request next to it).
+    func translateFlagged(_ text: String, engine: TranslationEngineKind,
+                          preferences: TranslationPreferences) async throws -> TranslationOutcome {
+        var preferences = preferences
+        preferences.engine = engine
+        preferences.fallbackEnabled = false
+        var outcome = try await translateInPieces(text, preferences: preferences, dictionary: false)
+        outcome.translation.word = nil
+        return outcome
+    }
+
+    /// Whether Apple can translate `text` with these settings on this Mac (an installed pair for
+    /// the detected or chosen source). Detection and the check take ~10–25 ms.
+    func appleCanTranslate(_ text: String, preferences: TranslationPreferences) async -> Bool {
+        (try? await appleDirection(for: text, preferences)) != nil
     }
 
     /// Fallback answers aren't cached, so the primary engine is tried again next time; neither are
@@ -51,9 +70,12 @@ struct TranslationService {
 
     /// Long text is translated piece by piece (one request at a time, to stay below rate limits)
     /// and joined; short text goes through in one request.
-    private func translateInPieces(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
+    /// - Parameter dictionary: Whether an Apple translation of a single word also asks Google for
+    ///   dictionary data.
+    private func translateInPieces(_ text: String, preferences: TranslationPreferences,
+                                   dictionary: Bool) async throws -> TranslationOutcome {
         let pieces = TextChunker.chunks(text)
-        guard pieces.count > 1 else { return try await translateUncached(text, preferences: preferences) }
+        guard pieces.count > 1 else { return try await translateUncached(text, preferences: preferences, dictionary: dictionary) }
 
         var translated: [String] = []
         var engines: Set<TranslationEngineKind> = []
@@ -61,7 +83,7 @@ struct TranslationService {
         var detectedSource: String?
         for piece in pieces {
             try Task.checkCancellation()
-            let outcome = try await translateUncached(piece, preferences: preferences)
+            let outcome = try await translateUncached(piece, preferences: preferences, dictionary: dictionary)
             translated.append(Self.joinable(outcome.translation.text, after: piece))
             engines.insert(outcome.engine)
             usedFallback = usedFallback || outcome.usedFallback
@@ -84,16 +106,18 @@ struct TranslationService {
         return trimmed + " "
     }
 
-    private func translateUncached(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
+    private func translateUncached(_ text: String, preferences: TranslationPreferences,
+                                   dictionary: Bool) async throws -> TranslationOutcome {
         let primary = preferences.engine
         do {
-            return TranslationOutcome(translation: try await run(primary, text, preferences), engine: primary, usedFallback: false)
+            return TranslationOutcome(translation: try await run(primary, text, preferences, dictionary: dictionary),
+                                      engine: primary, usedFallback: false)
         } catch is CancellationError {
             throw CancellationError()
         } catch let primaryError {
             guard preferences.fallbackEnabled else { throw primaryError }
             do {
-                let translation = try await run(primary.other, text, preferences)
+                let translation = try await run(primary.other, text, preferences, dictionary: dictionary)
                 return TranslationOutcome(translation: translation, engine: primary.other, usedFallback: true)
             } catch is CancellationError {
                 throw CancellationError()
@@ -103,10 +127,11 @@ struct TranslationService {
         }
     }
 
-    private func run(_ engine: TranslationEngineKind, _ text: String, _ preferences: TranslationPreferences) async throws -> Translation {
+    private func run(_ engine: TranslationEngineKind, _ text: String, _ preferences: TranslationPreferences,
+                     dictionary: Bool) async throws -> Translation {
         switch engine {
         case .google: try await translateWithGoogle(text, preferences)
-        case .apple: try await translateWithApple(text, preferences)
+        case .apple: try await translateWithApple(text, preferences, dictionary: dictionary)
         }
     }
 
@@ -120,7 +145,8 @@ struct TranslationService {
 
     // MARK: - Apple
 
-    private func translateWithApple(_ text: String, _ preferences: TranslationPreferences) async throws -> Translation {
+    private func translateWithApple(_ text: String, _ preferences: TranslationPreferences,
+                                    dictionary: Bool) async throws -> Translation {
         let (source, target) = try await appleDirection(for: text, preferences)
         if source == target {
             // Already in the target language; there is nothing to translate.
@@ -128,7 +154,7 @@ struct TranslationService {
         }
 
         // Dictionary data comes from the dictionary engine, in parallel with the Apple translation.
-        let dictionaryTask: Task<WordInfo?, Never>? = GoogleGtxTranslator.isSingleWord(text)
+        let dictionaryTask: Task<WordInfo?, Never>? = dictionary && GoogleGtxTranslator.isSingleWord(text)
             ? Task { [google] in
                 try? await google.translate(text, from: source.googleCode, to: target.googleCode).word
             }

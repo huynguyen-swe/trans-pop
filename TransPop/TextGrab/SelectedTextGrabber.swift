@@ -19,6 +19,8 @@ struct GrabResult {
     var selectionBounds: CGRect? = nil
     /// Where the selection was, for putting a result back in its place (Replace).
     var target: SelectionTarget? = nil
+    /// The copy was marked concealed by the app (see `CopiedText.isConcealed`).
+    var isConcealed = false
 }
 
 protocol TextGrabber {
@@ -81,24 +83,26 @@ final class SelectedTextGrabber: TextGrabber {
 
         switch lookup {
         case .found(let item):
-            let text = await pasteboardGuard.copiedText(timeout: timeout) {
+            let copied = await pasteboardGuard.copiedText(timeout: timeout) {
                 try menuCopy.press(item)
             }
-            log.info("Menu Copy returned \(text == nil ? "nothing" : "text")")
+            log.info("Menu Copy returned \(copied == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
-            return GrabResult(text: text, method: .menuCopy, appName: appName, selectionBounds: bounds, target: target)
+            return GrabResult(text: copied?.text, method: .menuCopy, appName: appName, selectionBounds: bounds,
+                              target: target, isConcealed: copied?.isConcealed == true)
         case .disabled:
             log.info("Copy menu item is disabled: no selection")
             return GrabResult(text: nil, method: .menuCopyDisabled, appName: appName)
         case .notFound:
             guard !IsSecureEventInputEnabled() else { throw TextGrabError.secureInputActive }
             await keyCopy.waitForModifierRelease()
-            let text = await pasteboardGuard.copiedText(timeout: timeout) {
+            let copied = await pasteboardGuard.copiedText(timeout: timeout) {
                 keyCopy.postCommandC()
             }
-            log.info("Simulated ⌘C returned \(text == nil ? "nothing" : "text")")
+            log.info("Simulated ⌘C returned \(copied == nil ? "nothing" : "text")")
             if bounds == nil { bounds = selectionBounds(of: axReader.focusedElement(in: appElement)) }
-            return GrabResult(text: text, method: .keyCopy, appName: appName, selectionBounds: bounds, target: target)
+            return GrabResult(text: copied?.text, method: .keyCopy, appName: appName, selectionBounds: bounds,
+                              target: target, isConcealed: copied?.isConcealed == true)
         }
     }
 

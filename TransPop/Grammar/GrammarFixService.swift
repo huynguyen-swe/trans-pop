@@ -84,12 +84,23 @@ final class GrammarFixService {
         rewriter.prewarm()
     }
 
-    func fix(_ rawText: String) async throws -> GrammarFixResult {
+    /// Whether the custom LLM is the chosen engine (read for every request).
+    var usesCustomLLM: Bool { customRewriter() != nil }
+
+    /// Whether Apple Intelligence can work on `text` now (else Fix grammar checks spelling only,
+    /// and Polish can't run on this Mac).
+    func appleIntelligenceIsReady(for text: String) -> Bool {
+        rewriter.readiness(for: detector.detect(text)) == .ready
+    }
+
+    /// - Parameter route: The chosen engine, or another one for this request only (plan 6).
+    func fix(_ rawText: String, route: RewriteRoute = .chosen) async throws -> GrammarFixResult {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw GrammarFixError.noText }
         let language = detector.detect(text)
 
-        if let custom = customRewriter() {
+        let task: RewriteTask = route == .chosenKeepingPlaceholders ? PlaceholderKeepingTask(base: self.task) : self.task
+        if route != .onThisMac, let custom = customRewriter() {
             guard text.count <= custom.capacity.maxTextLength else {
                 throw GrammarFixError.tooLong(custom.capacity.maxTextLength)
             }

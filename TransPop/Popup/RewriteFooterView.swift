@@ -15,6 +15,8 @@ struct RewriteFooterView: View {
     var onNoteLink: (RewritePresentation.NoteLink) -> Void
     /// Back to the read text view; nil when the result wasn't reached from it.
     var onBack: (() -> Void)? = nil
+    /// Where flagged text was processed ("Processed by Apple Intelligence on this Mac"); nil otherwise.
+    var processedBy: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -50,7 +52,7 @@ struct RewriteFooterView: View {
                         .accessibilityHint("Tab")
                     } else {
                         Text(presentation.changeCountLabel)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(PopupGray.secondary)
                             .fixedSize()
                     }
                 }
@@ -72,6 +74,7 @@ struct RewriteFooterView: View {
                     }
                 }
             }
+            if let processedBy { ProcessedByLabelView(text: processedBy) }
         }
         .font(.system(size: 12))
         .frame(width: width, alignment: .leading)
@@ -85,6 +88,6 @@ struct RewriteFooterView: View {
 
     /// Whether there is anything to show.
     var isEmpty: Bool {
-        !presentation.hasChanges && presentation.note == nil && onBack == nil
+        !presentation.hasChanges && presentation.note == nil && onBack == nil && processedBy == nil
     }
 }

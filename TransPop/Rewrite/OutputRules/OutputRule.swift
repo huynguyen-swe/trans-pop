@@ -6,6 +6,8 @@ nonisolated enum OutputFailure: Equatable, Sendable {
     case otherLanguage
     case wordsChanged
     case length
+    /// A `SensitiveTextMask` placeholder is missing or repeated.
+    case placeholdersChanged
 }
 
 /// One test a model's answer must pass to count as the input text, rewritten, and not an answer

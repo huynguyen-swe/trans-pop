@@ -102,6 +102,13 @@ struct SettingsView: View {
                 GrammarEngineSettings(settings: settings)
             }
 
+            Section("Privacy") {
+                Toggle(isOn: Binding(get: { settings.checksSensitiveText }, set: { settings.checksSensitiveText = $0 })) {
+                    Text("Check for sensitive text before sending")
+                    Text("Keys, sign-in tokens, card numbers and passwords copied from a password manager stay on this Mac unless you choose to send them.")
+                }
+            }
+
             Section("General") {
                 Toggle(isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin)) {
                     Text("Launch at login")

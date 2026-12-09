@@ -1,9 +1,19 @@
 import AppKit
 
+/// Text read from the clipboard after a copy.
+struct CopiedText: Equatable {
+    var text: String
+    /// The copying app marked it `org.nspasteboard.ConcealedType` (password managers do), so it is
+    /// a password or similar whatever it looks like (plan 6).
+    var isConcealed = false
+}
+
 /// Runs a copy action and reads the copied text, then puts the user's clipboard back when it is safe to do so.
 final class PasteboardGuard {
     /// Marker that tells clipboard managers to ignore this write.
     static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    /// Marker password managers put on copied passwords, so clipboard managers don't keep them.
+    static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     private let pasteboard: NSPasteboard
     private let pollInterval: Duration
@@ -17,12 +27,12 @@ final class PasteboardGuard {
     ///   - timeout: How long to wait for the clipboard to change after `action`.
     ///   - action: Triggers the copy in the other app (menu press or ⌘C).
     /// - Returns: The copied text, or nil when nothing new was copied.
-    func copiedText(timeout: Duration, action: () throws -> Void) async -> String? {
+    func copiedText(timeout: Duration, action: () throws -> Void) async -> CopiedText? {
         let backup = snapshot()
         // Baseline taken right before the action, so earlier writes by others are not mistaken for our result.
         let baseline = pasteboard.changeCount
         var acceptedChangeCount: Int?
-        var result: String?
+        var result: CopiedText?
 
         do {
             try action()
@@ -35,7 +45,7 @@ final class PasteboardGuard {
         while clock.now < deadline {
             if pasteboard.changeCount != baseline,
                let text = pasteboard.string(forType: .string), !text.isEmpty {
-                result = text
+                result = CopiedText(text: text, isConcealed: pasteboard.types?.contains(Self.concealedType) == true)
                 acceptedChangeCount = pasteboard.changeCount
                 break
             }

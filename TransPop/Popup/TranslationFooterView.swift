@@ -14,8 +14,19 @@ struct TranslationFooterView: View {
     var onDictionary: () -> Void
     /// Back to the read text view; nil when the result wasn't reached from it.
     var onBack: (() -> Void)?
+    /// Where flagged text was processed ("Processed by Google · API key hidden"); nil otherwise.
+    var processedBy: String? = nil
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            actions
+            if let processedBy { ProcessedByLabelView(text: processedBy) }
+        }
+        .font(.system(size: 12))
+        .frame(width: width, alignment: .leading)
+    }
+
+    private var actions: some View {
         HStack(spacing: 12) {
             if let onBack {
                 Button(action: onBack) { KeyHintLabel(title: "‹ Back", key: KeyHintLabel.back) }
@@ -45,7 +56,20 @@ struct TranslationFooterView: View {
                 .accessibilityLabel("Show dictionary")
             }
         }
-        .font(.system(size: 12))
-        .frame(width: width, alignment: .leading)
+    }
+}
+
+/// The small gray row under the result of flagged text, lined up with the buttons on the left (plan 6;
+/// on the right it looked off-center under a short result).
+struct ProcessedByLabelView: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

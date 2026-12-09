@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onClose = { [weak self] in
             self?.currentTask?.cancel()
             self?.readText = nil
+            self?.pendingSensitive = nil
         }
         popup.onChooseAction = { [weak self] action in self?.run(action, source: "action menu") }
         popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
@@ -62,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onReplace = { [weak self] text in self?.replaceSelection(with: text) }
         popup.onOpenSettings = { [weak self] in self?.openSettings() }
         popup.onBack = { [weak self] in self?.showReadText(highlighting: self?.readTextLastAction) }
+        popup.onSensitiveChoice = { [weak self] choice in self?.chooseForSensitive(choice) }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -82,6 +84,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 fflush(stdout)
             }
+        }
+        // `--selftest-sensitive <text>` prints what the sensitive text check finds and how long it takes, then quits.
+        if let path = Self.argument(after: "--selftest-sensitive-file") {
+            SensitiveTextSelfTest.runFile(path)
+            exit(0)
+        }
+        if let text = Self.argument(after: "--selftest-sensitive") {
+            SensitiveTextSelfTest.run(text)
+            exit(0)
         }
         // `--selftest-grammar <text>` / `--selftest-polish <text>` run one text through that feature;
         // `--selftest-grammar-samples` / `--selftest-polish-samples` run the plan's sample sets.
@@ -202,6 +213,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         try? await Task.sleep(for: .milliseconds(500))
                         popup.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
                     }
+                }
+            }
+        }
+        // `--selftest-sensitive-flow on-mac|hide|anyway <text>` runs ⌥D's path on `text` with the saved
+        // settings: prints the warning, makes the choice, prints the result and its label, then quits.
+        if let choiceName = Self.argument(after: "--selftest-sensitive-flow"),
+           let text = Self.argument(after: choiceName), let screen = NSScreen.main {
+            let choice: SensitiveChoice? = ["on-mac": .onThisMac, "hide": .hideAndSend, "anyway": .sendAnyway][choiceName]
+            Task { [weak self] in
+                guard let self, let choice else { exit(1) }
+                let trace = RequestTrace(prefix: "selftest")
+                self.popup.show(.loading, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+                await self.translate(text, preferences: self.settings.preferences, trace: trace)
+                trace.flush()
+                AppLog.print("[selftest] shown: \(self.popup.debugState.map { "\($0)" } ?? "nothing")")
+                self.chooseForSensitive(choice)
+                await self.currentTask?.value
+                AppLog.print("[selftest] after \(choiceName): \(self.popup.debugState.map { "\($0)" } ?? "nothing")")
+                AppLog.print("[selftest] label: \(self.popup.debugProtection?.processedBy ?? "none")")
+                exit(0)
+            }
+        }
+        // `--selftest-popup-sensitive <case> [--dark] [--replace] --snapshot <png>` shows the sensitive
+        // text warning or a flagged text's result (see SensitivePopupSamples.names).
+        if let name = Self.argument(after: "--selftest-popup-sensitive"), let (state, protection) = SensitivePopupSamples.state(name),
+           let screen = NSScreen.main {
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            popup.replaceEnabled = CommandLine.arguments.contains("--replace")
+            popup.show(.loading, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
+            popup.update(state, protection: protection)
+            if let path = Self.argument(after: "--snapshot") {
+                Task { [popup] in
+                    try? await Task.sleep(for: .milliseconds(500))
+                    popup.writeSnapshot(to: URL(fileURLWithPath: path))
+                    exit(0)
                 }
             }
         }
@@ -403,16 +449,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popup.show(.languageList(LanguageChooser(recents: recentLanguages.languages)), anchor: selection.anchor)
         case .translateSelection:
             if let selection {
-                runOnGrabbed(selection, source: source) { [weak self] raw, anchor, trace in
+                runOnGrabbed(selection, source: source) { [weak self] raw, anchor, trace, concealed in
                     guard let self else { return }
-                    await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace)
+                    await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace, concealed: concealed)
                 }
             } else {
                 translateSelection(source: source)
             }
         case .fixGrammar, .polish:
-            let perform: (String, PopupAnchor, RequestTrace) async -> Void = { [weak self] raw, anchor, trace in
-                await self?.rewrite(raw, with: action, anchor: anchor, trace: trace)
+            let perform: SelectionWork = { [weak self] raw, anchor, trace, concealed in
+                await self?.rewrite(raw, with: action, anchor: anchor, trace: trace, concealed: concealed)
             }
             if let selection {
                 runOnGrabbed(selection, source: source, perform: perform)
@@ -453,6 +499,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showReadText(highlighting action: AppAction?) {
         guard let text = readText else { return }
         currentTask?.cancel()
+        pendingSensitive = nil
         popup.backEnabled = false
         var model = ActionMenuModel(actions: AppAction.readTextActions,
                                     translateTitle: Self.translateTitle(for: settings.preferences))
@@ -513,8 +560,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuSelection = nil
         recentLanguages.add(language)
         let preferences = settings.preferences.into(language)
-        runOnGrabbed(selection, source: "action menu") { [weak self] raw, anchor, trace in
-            await self?.showTranslation(of: raw, anchor: anchor, preferences: preferences, trace: trace)
+        runOnGrabbed(selection, source: "action menu") { [weak self] raw, anchor, trace, concealed in
+            await self?.showTranslation(of: raw, anchor: anchor, preferences: preferences, trace: trace, concealed: concealed)
         }
     }
 
@@ -583,7 +630,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var anchor: PopupAnchor
         /// Where to put a result back (Replace).
         var target: SelectionTarget?
+        /// The copy was marked concealed by the app (a password manager), see `CopiedText`.
+        var isConcealed = false
     }
+
+    /// Work on grabbed text: the text, where the popup goes, the request's trace, and whether the
+    /// copy was marked concealed.
+    private typealias SelectionWork = (_ text: String, _ anchor: PopupAnchor, _ trace: RequestTrace, _ concealed: Bool) async -> Void
 
     private func grabSelection(returningApp: NSRunningApplication?, pointer: CGPoint, trace: RequestTrace) async throws -> GrabbedSelection {
         if let returningApp {
@@ -602,14 +655,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         trace.add("\(via) · \(text.count) chars: \(text)")
         trace.add("  anchor: \(result.selectionBounds.map { "selection \($0)" } ?? "pointer")")
         trace.add("  grab \(Self.ms(clock.now - started))")
-        return GrabbedSelection(text: text, anchor: anchor, target: result.target)
+        if result.isConcealed { trace.add("  copy marked concealed") }
+        return GrabbedSelection(text: text, anchor: anchor, target: result.target, isConcealed: result.isConcealed)
     }
 
     /// Grabs the selection (closing any popup first), then runs `perform` with it; shows why when
     /// there is nothing to work on.
     /// - Parameter replaceable: Whether the result offers Replace.
     private func runOnSelection(source: String, replaceable: Bool = false,
-                                perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
+                                perform: @escaping SelectionWork) {
         areaSelection.cancel()
         currentTask?.cancel()
         // Close first: the popup is a key window, and a synthesized ⌘C must reach the user's app, not the popup.
@@ -627,7 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.prepareReplace(for: replaceable ? grabbed : nil)
-                await perform(text, grabbed.anchor, trace)
+                await perform(text, grabbed.anchor, trace, grabbed.isConcealed)
             } catch where error is CancellationError || Task.isCancelled {
                 // A newer request replaced this one.
                 trace.discard()
@@ -644,14 +698,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Runs `perform` on a selection grabbed earlier (when the action menu opened). Its results
     /// offer Replace.
     private func runOnGrabbed(_ selection: GrabbedSelection, source: String,
-                              perform: @escaping (String, PopupAnchor, RequestTrace) async -> Void) {
+                              perform: @escaping SelectionWork) {
         currentTask?.cancel()
         guard let text = selection.text else { return }
         prepareReplace(for: selection)
         currentTask = Task {
             let trace = RequestTrace(prefix: source)
             defer { trace.flush() }
-            await perform(text, selection.anchor, trace)
+            await perform(text, selection.anchor, trace, selection.isConcealed)
             if Task.isCancelled { trace.discard() }
         }
     }
@@ -703,21 +757,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popup.toggleDictionary()
             return
         }
-        runOnSelection(source: source) { [weak self] raw, anchor, trace in
+        runOnSelection(source: source) { [weak self] raw, anchor, trace, concealed in
             guard let self else { return }
-            await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace)
+            await self.showTranslation(of: raw, anchor: anchor, preferences: self.settings.preferences, trace: trace, concealed: concealed)
         }
     }
 
     /// Shows the loading popup at `anchor` and translates the selected text into it.
     private func showTranslation(of raw: String, anchor: PopupAnchor, preferences: TranslationPreferences,
-                                 trace: RequestTrace) async {
+                                 trace: RequestTrace, concealed: Bool = false) async {
         guard let text = TextPreprocessor.prepare(raw) else {
             popup.show(.message("No text selected."), anchor: anchor)
             return
         }
         popup.show(.loading, anchor: anchor)
-        await translate(text, preferences: preferences, trace: trace)
+        await translate(text, preferences: preferences, trace: trace, concealed: concealed)
     }
 
     /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.
@@ -805,13 +859,172 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - Sensitive text (plan 6)
+
+    /// Flagged text waiting for the user's choice in the warning, kept only while the popup is open.
+    private struct PendingSensitive {
+        var work: SensitiveWork
+        var text: String
+        var findings: [SensitiveFinding]
+        var preferences = TranslationPreferences()
+        var action: AppAction = .translateSelection
+        /// "Google", or the custom LLM's host.
+        var destination = "Google"
+        /// The warning shown; nil when nothing had to be asked (the chosen engine is on the Mac).
+        var prompt: SensitivePrompt?
+    }
+
+    private var pendingSensitive: PendingSensitive?
+
+    /// What the check finds, when it is turned on (Settings); logged by label only, never the text.
+    /// Runs off the main thread: up to ~4 ms for the longest text (20,000 characters).
+    private func sensitiveFindings(in text: String, concealed: Bool, trace: RequestTrace) async -> [SensitiveFinding] {
+        guard settings.checksSensitiveText else { return [] }
+        let findings = await Task.detached(priority: .userInitiated) {
+            SensitiveTextDetector.findings(in: text, concealed: concealed)
+        }.value
+        if !findings.isEmpty { trace.add("sensitive: \(findings.map(\.label).joined(separator: ", "))") }
+        return findings
+    }
+
+    /// "English → Vietnamese", or "into Vietnamese" when the source isn't known.
+    private static func languagePair(_ text: String, preferences: TranslationPreferences) -> String {
+        let into = preferences.target.displayName
+        guard let from = preferences.source.language ?? LanguageDetector().detect(text) else { return "into \(into)" }
+        return "\(from.displayName) → \(into)"
+    }
+
+    /// Shows the warning (at `anchor`, or in the open popup) and waits for a choice.
+    private func ask(_ pending: PendingSensitive, anchor: PopupAnchor?, trace: RequestTrace) {
+        guard let prompt = pending.prompt else { return }
+        pendingSensitive = pending
+        trace.add("→ asked before sending")
+        if let anchor { popup.show(.sensitive(prompt), anchor: anchor) } else { popup.update(.sensitive(prompt)) }
+    }
+
+    private func chooseForSensitive(_ choice: SensitiveChoice) {
+        guard let pending = pendingSensitive, pending.prompt?.option(choice) != nil else { return }
+        currentTask?.cancel()
+        currentTask = Task { [weak self] in
+            let trace = RequestTrace(prefix: "sensitive")
+            defer { trace.flush() }
+            trace.add("chose \(choice)")
+            await self?.runFlagged(choice, pending, anchor: nil, trace: trace)
+            if Task.isCancelled { trace.discard() }
+        }
+    }
+
+    /// Runs flagged work the way the user chose: on this Mac, hidden, or as it is. No cache, no
+    /// fallback; a failure shows the warning again with the choices left.
+    private func runFlagged(_ choice: SensitiveChoice, _ pending: PendingSensitive, anchor: PopupAnchor?,
+                            trace: RequestTrace) async {
+        let masked = choice == .hideAndSend ? SensitiveTextMask.hide(pending.text, findings: pending.findings) : nil
+        let sent = masked?.text ?? pending.text
+        let notSent = masked?.hidden.map(\.original) ?? []
+        let working: PopupState = switch pending.work {
+        case .translate: .loading
+        case .fixGrammar: .working("Checking grammar…")
+        case .polish: .working("Polishing…")
+        }
+        if let anchor { popup.show(working, anchor: anchor) } else { popup.update(working) }
+        let clock = ContinuousClock()
+        let started = clock.now
+        do {
+            switch pending.work {
+            case .translate:
+                let engine: TranslationEngineKind = choice == .onThisMac ? .apple : .google
+                var translation = try await service.translateFlagged(sent, engine: engine, preferences: pending.preferences).translation
+                try Task.checkCancellation()
+                if let masked {
+                    guard let restored = SensitiveTextMask.restore(translation.text, from: masked) else {
+                        throw SensitiveRunError.notRestored(pending.destination)
+                    }
+                    translation.text = restored
+                }
+                let label = engine == .apple
+                    ? ProcessedByLabel.appleTranslation()
+                    : ProcessedByLabel.service("Google", hidden: masked == nil ? nil : pending.findings)
+                popup.update(.result(translation), protection: ResultProtection(processedBy: label, notSent: notSent))
+            case .fixGrammar, .polish:
+                let route: RewriteRoute = switch choice {
+                case .onThisMac: .onThisMac
+                case .hideAndSend: .chosenKeepingPlaceholders
+                case .sendAnyway: .chosen
+                }
+                let restore: (String) throws -> String = { text in
+                    guard let masked else { return text }
+                    guard let restored = SensitiveTextMask.restore(text, from: masked) else {
+                        throw SensitiveRunError.notRestored(pending.destination)
+                    }
+                    return restored
+                }
+                let hidden = masked == nil ? nil : pending.findings
+                let presentation: RewritePresentation
+                let label: String
+                if pending.work == .polish {
+                    var result = try await polish.polish(sent, route: route)
+                    result.input = try restore(result.input)
+                    result.text = try restore(result.text)
+                    presentation = PolishPresentation.make(result)
+                    label = route == .onThisMac ? ProcessedByLabel.appleIntelligence() : ProcessedByLabel.service(pending.destination, hidden: hidden)
+                } else {
+                    var result = try await grammarFix.fix(sent, route: route)
+                    result.input = try restore(result.input)
+                    result.text = try restore(result.text)
+                    presentation = GrammarFixPresentation.make(result)
+                    label = switch result.engine {
+                    case .appleIntelligence: ProcessedByLabel.appleIntelligence()
+                    case .spellingOnly: ProcessedByLabel.spellingOnly()
+                    case .customLLM: ProcessedByLabel.service(pending.destination, hidden: hidden)
+                    }
+                }
+                try Task.checkCancellation()
+                popup.update(.rewrite(presentation), protection: ResultProtection(processedBy: label, notSent: notSent))
+            }
+            trace.add("→ \(choice) in \(Self.ms(clock.now - started))")
+        } catch where error is CancellationError || Task.isCancelled {
+            trace.discard()
+        } catch {
+            trace.add("Failed: \(error.localizedDescription)")
+            let reason = error.localizedDescription
+            guard let prompt = pending.prompt else {
+                popup.update(Self.isSettingsProblem(error) ? .settingsProblem(error.localizedDescription) : .message(error.localizedDescription))
+                return
+            }
+            var retry = pending
+            retry.prompt = prompt.afterFailure(of: choice, reason: reason)
+            ask(retry, anchor: nil, trace: trace)
+        }
+    }
+
     // MARK: - Fix grammar and polish
 
     /// Shows the working state (at `anchor`, or in the open popup when nil), runs the feature and
     /// shows its result.
-    private func rewrite(_ text: String, with action: AppAction, anchor: PopupAnchor?, trace: RequestTrace) async {
+    private func rewrite(_ text: String, with action: AppAction, anchor: PopupAnchor?, trace: RequestTrace,
+                         concealed: Bool = false) async {
         // Back (or another action) may have cancelled this before it started; don't show "working".
         guard !Task.isCancelled else { return }
+        pendingSensitive = nil
+        let findings = await sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        // The popup may have closed, or another request started, while the check ran.
+        guard !Task.isCancelled else { return }
+        if !findings.isEmpty {
+            let work: SensitiveWork = action == .polish ? .polish : .fixGrammar
+            let usesCustomLLM = action == .polish ? polish.usesCustomLLM : grammarFix.usesCustomLLM
+            var pending = PendingSensitive(work: work, text: text, findings: findings, action: action)
+            // Apple Intelligence keeps it on the Mac: nothing to ask.
+            guard usesCustomLLM else {
+                await runFlagged(.onThisMac, pending, anchor: anchor, trace: trace)
+                return
+            }
+            let ready = action == .polish ? polish.appleIntelligenceIsReady(for: text) : grammarFix.appleIntelligenceIsReady(for: text)
+            pending.destination = settings.customLLMHost
+            pending.prompt = SensitivePrompt.make(work: work, text: text, findings: findings,
+                                                  destination: pending.destination, onThisMacAvailable: ready)
+            ask(pending, anchor: anchor, trace: trace)
+            return
+        }
         let working: PopupState = .working(action == .polish ? "Polishing…" : "Checking grammar…")
         if let anchor { popup.show(working, anchor: anchor) } else { popup.update(working) }
         let clock = ContinuousClock()
@@ -843,7 +1056,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Translates text that is already in the open popup's loading state, and shows the result.
-    private func translate(_ text: String, preferences: TranslationPreferences, trace: RequestTrace) async {
+    private func translate(_ text: String, preferences: TranslationPreferences, trace: RequestTrace,
+                           concealed: Bool = false) async {
+        pendingSensitive = nil
+        let findings = await sensitiveFindings(in: text, concealed: concealed, trace: trace)
+        // The popup may have closed, or another request started, while the check ran.
+        guard !Task.isCancelled else { return }
+        if !findings.isEmpty {
+            var pending = PendingSensitive(work: .translate, text: text, findings: findings, preferences: preferences)
+            // Apple keeps it on the Mac (and flagged text never falls back to Google): nothing to ask.
+            guard preferences.engine == .google else {
+                await runFlagged(.onThisMac, pending, anchor: nil, trace: trace)
+                return
+            }
+            let appleCan = await service.appleCanTranslate(text, preferences: preferences)
+            guard !Task.isCancelled else { return }
+            pending.prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings, destination: "Google",
+                                                  onThisMacAvailable: appleCan,
+                                                  languagePair: Self.languagePair(text, preferences: preferences))
+            ask(pending, anchor: nil, trace: trace)
+            return
+        }
         let clock = ContinuousClock()
         let started = clock.now
         do {

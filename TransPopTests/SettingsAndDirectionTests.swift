@@ -99,6 +99,22 @@ struct TranslationPreferencesTests {
         #expect(!second.preferences.fallbackEnabled)
     }
 
+    @Test func sensitiveTextCheckIsOnByDefaultAndPersists() {
+        let defaults = UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
+        let first = AppSettings(defaults: defaults)
+        #expect(first.checksSensitiveText)
+        first.checksSensitiveText = false
+        #expect(!AppSettings(defaults: defaults).checksSensitiveText)
+    }
+
+    @Test func customLLMHostNamesWhereTextGoes() {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
+        settings.customLLMURL = "https://api.example.com/v1"
+        #expect(settings.customLLMHost == "api.example.com")
+        settings.customLLMURL = ""
+        #expect(settings.customLLMHost == "your LLM")
+    }
+
     @Test func fallingBackToGoogleLeavesANote() {
         let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
         settings.setEngine(.apple)

@@ -21,7 +21,7 @@ struct PasteboardGuardTests {
         let text = await makeGuard().copiedText(timeout: .milliseconds(100)) {
             write("selected text")
         }
-        #expect(text == "selected text")
+        #expect(text == CopiedText(text: "selected text"))
         #expect(pasteboard.string(forType: .string) == "original")
     }
 
@@ -104,7 +104,20 @@ struct PasteboardGuardTests {
         let text = await makeGuard().copiedText(timeout: .milliseconds(100)) {
             write("selected text")
         }
-        #expect(text == "selected text")
+        #expect(text == CopiedText(text: "selected text"))
         #expect(pasteboard.string(forType: .string) == nil)
+    }
+
+    @Test func copiesMarkedConcealedSaySo() async {
+        write("original")
+        let copied = await makeGuard().copiedText(timeout: .milliseconds(100)) {
+            pasteboard.clearContents()
+            let item = NSPasteboardItem()
+            item.setString("hunter2", forType: .string)
+            item.setData(Data(), forType: PasteboardGuard.concealedType)
+            pasteboard.writeObjects([item])
+        }
+        #expect(copied == CopiedText(text: "hunter2", isConcealed: true))
+        #expect(pasteboard.string(forType: .string) == "original")
     }
 }

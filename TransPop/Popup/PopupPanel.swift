@@ -11,6 +11,8 @@ final class PopupPanel: NSPanel {
     var onKeyDown: ((NSEvent) -> Bool)?
     /// Called for ⌘R (Replace); returns true when handled.
     var onReplaceKey: (() -> Bool)?
+    /// Key equivalents (keys with ⌘) the popup handles itself before the standard ones, e.g. ⌘↩.
+    var onKeyEquivalent: ((NSEvent) -> Bool)?
 
     init() {
         super.init(
@@ -45,6 +47,9 @@ final class PopupPanel: NSPanel {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let onKeyEquivalent, onKeyEquivalent(event) {
+            return true
+        }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "c", let onCopy, onCopy() {
             return true

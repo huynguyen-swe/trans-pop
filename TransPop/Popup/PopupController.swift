@@ -1,5 +1,13 @@
 import AppKit
 
+/// What the result of text the sensitive text check flagged shows about it (plan 6).
+struct ResultProtection: Equatable {
+    /// The small gray row: "Processed by Google · API key hidden".
+    var processedBy: String
+    /// Parts of the result that were not sent (restored secrets), marked with a light background.
+    var notSent: [String] = []
+}
+
 /// Shows, updates and dismisses the translation popup next to the selection or pointer.
 final class PopupController {
     /// The collapsed popup grows up to this fraction of the screen height, then scrolls.
@@ -35,6 +43,10 @@ final class PopupController {
     /// Whether results, messages and loading states offer Back: true after an action chosen under
     /// text read from a screen area. Reset when the popup closes.
     var backEnabled = false
+    /// Called with the choice made in the sensitive text warning (click, ↩, ⌘↩, ⇧⌘↩).
+    var onSensitiveChoice: ((SensitiveChoice) -> Void)?
+    /// Shown with the current result; set together with the state (`update(_:protection:)`).
+    private var protection: ResultProtection?
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
     private var focusReturnApp: NSRunningApplication?
 
@@ -60,6 +72,7 @@ final class PopupController {
         panel.onCopy = { [weak self] in self?.copyText() ?? false }
         panel.onKeyDown = { [weak self] event in self?.handleMenuKey(event) ?? false }
         panel.onReplaceKey = { [weak self] in self?.replaceFromKey() ?? false }
+        panel.onKeyEquivalent = { [weak self] event in self?.handleSensitiveKeyEquivalent(event) ?? false }
     }
 
     /// Opens the popup next to `anchor` (or moves it there if it is already open).
@@ -82,9 +95,10 @@ final class PopupController {
     }
 
     /// Changes the content in place, keeping the popup at the same anchor.
-    func update(_ state: PopupState) {
+    /// - Parameter protection: For the result of flagged text: where it was processed and what wasn't sent.
+    func update(_ state: PopupState, protection: ResultProtection? = nil) {
         guard panel.isVisible else { return }
-        apply(state)
+        apply(state, protection: protection)
     }
 
     /// Expands or collapses the dictionary view of a single-word result.
@@ -120,6 +134,7 @@ final class PopupController {
     /// What the popup shows, for self-tests.
     var debugState: PopupState? { panel.isVisible ? state : nil }
     var debugFrame: CGRect { panel.frame }
+    var debugProtection: ResultProtection? { protection }
 
     /// Writes the popup's content to a PNG (layout check without screen recording permission).
     func writeSnapshot(to url: URL) {
@@ -134,8 +149,9 @@ final class PopupController {
 
     // MARK: - Private
 
-    private func apply(_ state: PopupState) {
+    private func apply(_ state: PopupState, protection: ResultProtection? = nil) {
         self.state = state
+        self.protection = protection
         isDictionaryExpanded = false
         speech.stop()
         layout()
@@ -199,6 +215,13 @@ final class PopupController {
                     width: width
                 )).erased
             }
+        } else if case .sensitive(let prompt) = state {
+            size = content.applySensitivePrompt(SensitivePromptView(
+                prompt: prompt,
+                onChoose: { [weak self] choice in self?.onSensitiveChoice?(choice) },
+                onHover: { [weak self] choice in self?.hoverSensitive(choice) },
+                onBack: backAction
+            ))
         } else if case .languageList(let chooser) = state {
             size = content.applyLanguageList(LanguageListView(
                 chooser: chooser,
@@ -207,7 +230,9 @@ final class PopupController {
         } else if case .result(let translation) = state {
             let canReplace = replaceEnabled
             let onBack = backAction
-            size = content.applyTranslation(translation.text, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
+            let protection = protection
+            size = content.applyTranslation(translation.text, maxHeight: visibleFrame.height * Self.maxHeightFraction,
+                                            marking: protection?.notSent ?? []) { [weak self] width in
                 TranslationFooterView(
                     width: width,
                     canReplace: canReplace,
@@ -215,13 +240,16 @@ final class PopupController {
                     onCopy: { self?.copyResult() },
                     onReplace: { self?.onReplace?(translation.text) },
                     onDictionary: { self?.toggleDictionary() },
-                    onBack: onBack
+                    onBack: onBack,
+                    processedBy: protection?.processedBy
                 )
             }
         } else if case .rewrite(let presentation) = state {
             let canReplace = replaceEnabled
             let onBack = backAction
-            size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction) { [weak self] width in
+            let protection = protection
+            size = content.applyRewrite(presentation, maxHeight: visibleFrame.height * Self.maxHeightFraction,
+                                        marking: protection?.notSent ?? []) { [weak self] width in
                 RewriteFooterView(
                     presentation: presentation,
                     width: width,
@@ -230,7 +258,8 @@ final class PopupController {
                     onReplace: { self?.onReplace?(presentation.output) },
                     onToggleChanges: { self?.toggleChanges() },
                     onNoteLink: { self?.open($0) },
-                    onBack: onBack
+                    onBack: onBack,
+                    processedBy: protection?.processedBy
                 )
             }
         } else {
@@ -288,6 +317,25 @@ final class PopupController {
             onBack?()
             return true
         }
+        if case .sensitive(var prompt) = state {
+            switch Int(event.keyCode) {
+            case Self.returnKeyCode, Self.enterKeyCode:
+                if event.modifierFlags.intersection([.shift, .option, .control]).isEmpty,
+                   let choice = prompt.highlighted, prompt.option(choice) != nil {
+                    onSensitiveChoice?(choice)
+                }
+                return true
+            case Self.upArrowKeyCode, Self.downArrowKeyCode:
+                prompt.moveHighlight(by: Int(event.keyCode) == Self.upArrowKeyCode ? -1 : 1)
+                updateSensitive(prompt)
+                return true
+            case Self.escapeKeyCode:
+                return false
+            default:
+                // Swallowed, so nothing reaches another view.
+                return true
+            }
+        }
         // Tab: Show changes / Hide changes on a polish result.
         if Int(event.keyCode) == Self.tabKeyCode, !isDictionaryExpanded,
            case .rewrite(let presentation) = state, presentation.canToggleChanges, presentation.hasChanges {
@@ -342,6 +390,39 @@ final class PopupController {
         layout()
     }
 
+    /// ⌘↩: Hide it and send; ⇧⌘↩: send anyway (sensitive text warning).
+    private func handleSensitiveKeyEquivalent(_ event: NSEvent) -> Bool {
+        guard panel.isVisible, case .sensitive(let prompt) = state,
+              [Self.returnKeyCode, Self.enterKeyCode].contains(Int(event.keyCode)) else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let choice: SensitiveChoice
+        switch flags {
+        case [.command]: choice = .hideAndSend
+        case [.command, .shift]: choice = .sendAnyway
+        default: return false
+        }
+        if prompt.runsByShortcut(choice) { onSensitiveChoice?(choice) }
+        return true
+    }
+
+    /// Like the action menu, only a moved pointer changes the highlight (see `hover(_:)`).
+    private func hoverSensitive(_ choice: SensitiveChoice) {
+        guard NSEvent.mouseLocation != pointerAtLayout, case .sensitive(var prompt) = state else { return }
+        prompt.highlight(choice)
+        updateSensitive(prompt)
+    }
+
+    private func updateSensitive(_ prompt: SensitivePrompt) {
+        guard case .sensitive(let current) = state, current != prompt else { return }
+        state = .sensitive(prompt)
+        layout()
+    }
+
+    static let upArrowKeyCode = 126
+    static let downArrowKeyCode = 125
+    static let returnKeyCode = 36
+    static let enterKeyCode = 76
+    static let escapeKeyCode = 53
     /// Switches a rewrite result between the marked and the clean text.
     static let tabKeyCode = 48
     /// ⌫: Back to the read text.
@@ -397,6 +478,8 @@ final class PopupController {
     /// For a rewrite result, the clean text is copied, never the marks: a selection only counts
     /// while the clean text is shown.
     private func copyText() -> Bool {
+        // The sensitive text warning has nothing to copy (its excerpt hides the secret on purpose).
+        if case .sensitive = state { return false }
         let text: String
         if case .rewrite(let presentation) = state {
             let selection = content.textView.selectedRange()
