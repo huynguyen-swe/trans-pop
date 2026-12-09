@@ -5,10 +5,10 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision. To copy that text, fix or polish it, use **⌥E ⇧S** (Select text in screen area): the popup shows the text it read with Copy, Translate, Fix grammar and Polish.
 - Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
+- **Sensitive text stays on your Mac.** Before anything goes to Google or your own LLM, TransPop checks the text on the Mac for API keys and tokens (39 services, from AWS and GitHub to Stripe and OpenAI), private keys, sign-in headers, database passwords, card numbers and passwords copied from a password manager. If it finds one, nothing is sent until you choose: translate on this Mac, hide it and send the rest (it's put back in the result), or send it anyway.
 - Translate from any of 33 languages (or detect the language) into any of them.
 - **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), Translate screen area, and Select text in screen area. Results can **Replace** the selection.
 - Grammar and polish run on the Mac with Apple Intelligence by default (Apple silicon only), or with your own LLM service (API URL, key and model).
-- Keys, sign-in tokens, card numbers and passwords copied from a password manager are caught on the Mac before anything is sent: TransPop asks whether to do it on this Mac (↩), hide them and send the rest (⌘↩), or send anyway (⇧⌘↩).
 - No third-party dependencies: Apple frameworks only.
 
 <table>
