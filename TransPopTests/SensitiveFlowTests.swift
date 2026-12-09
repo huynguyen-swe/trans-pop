@@ -17,7 +17,7 @@ struct SensitivePromptTests {
         #expect(!prompt.isProblem)
         #expect(prompt.options.map(\.title) == ["Translate on this Mac", "Hide it and translate with Google", "Translate with Google anyway"])
         #expect(prompt.options.allSatisfy { $0.isEnabled })
-        #expect(prompt.notes.isEmpty)
+        #expect(prompt.options.allSatisfy { $0.note == nil })
         #expect(SensitiveChoice.allCases.map(\.keyLabel) == ["↩", "⌘↩", "⇧⌘↩"])
     }
 
@@ -35,10 +35,11 @@ struct SensitivePromptTests {
         let prompt = SensitivePrompt.make(work: .translate, text: text, findings: findings, destination: "Google",
                                           onThisMacAvailable: false, languagePair: "English → Khmer")
         #expect(prompt.option(.onThisMac) == nil)
-        #expect(prompt.notes == ["Apple can't translate English → Khmer on this Mac."])
+        #expect(prompt.options.first?.note == "Apple can't translate English → Khmer")
         let polish = SensitivePrompt.make(work: .polish, text: text, findings: findings,
                                           destination: "api.example.com", onThisMacAvailable: false)
         #expect(polish.option(.onThisMac) == nil)
+        #expect(polish.options.first?.note == "Apple Intelligence isn't available")
     }
 
     @Test func fixGrammarWithoutAppleIntelligenceOffersSpellingOnly() {
@@ -51,7 +52,7 @@ struct SensitivePromptTests {
         let prompt = SensitivePrompt.make(work: .translate, text: key, findings: SensitiveTextDetector.findings(in: key),
                                           destination: "Google", onThisMacAvailable: true)
         #expect(prompt.option(.hideAndSend) == nil)
-        #expect(prompt.notes == ["The whole text is the AWS key, so there's nothing left to send."])
+        #expect(prompt.options.first { $0.choice == .hideAndSend }?.note == "The whole text is the AWS key")
     }
 
     @Test func afterAFailureTheFailedChoiceIsGone() {

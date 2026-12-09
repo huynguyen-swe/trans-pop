@@ -506,7 +506,7 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 
 **When it asks.** Translation with Google asks; Apple as the engine runs on the Mac without asking (and never falls back to Google). Fix grammar and Polish ask only with a custom LLM. Every path meets in `AppDelegate.translate` / `rewrite`: ⌥D, the action menu, Translate to…, the menu bar items, ⌥⇧D and the actions on text read from a screen area. Settings → Privacy → "Check for sensitive text before sending" (on) turns the check off.
 
-**The warning** (`PopupState.sensitive`, `SensitivePromptView`): a lock on a light orange circle, the finding in bold ("Looks like an API key", or several: "Looks like a card number and an AWS key"), "Nothing has been sent yet." under it, and an excerpt in a small monospaced box: the finding's line, at most 24 characters each side (about one line), cut at spaces, the secret shown as its first and last characters (at most a quarter, at most 4 each), a private key as its first line, a password as `••••••••`. Then three choices, one key each:
+**The warning** (`PopupState.sensitive`, `SensitivePromptView`): a lock on a light orange circle, the finding in bold ("Looks like an API key", or several: "Looks like a card number and an AWS key"), "Nothing has been sent yet." under it, and an excerpt in a small monospaced box: the finding's line, at most 24 characters each side (about one line), cut at spaces, the secret shown as its first and last characters (at most a quarter, at most 4 each), a private key as its first line, a password as `••••••••`. A divider and "Choose what to do" set the choices apart (on the popup's material the warning and the choices had the same weight and color). Then three choices, one key each:
 
 | Key | Translation | Fix grammar / Polish (custom LLM) |
 |---|---|---|
@@ -514,7 +514,8 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 | ⌘↩ | Hide it and translate with Google | Hide it and fix grammar / polish with ‹LLM host› |
 | ⇧⌘↩ | Translate with Google anyway | Fix grammar / Polish with ‹LLM host› anyway |
 
-- A choice that can't run is dimmed with the reason under the list (Apple has no installed pair; Apple Intelligence isn't available for Polish; the whole text is the secret, so hiding leaves nothing). Titles stay on one line; a long host is shortened in the middle.
+- A choice that can't run is dimmed with a short reason right under it: "Apple can't translate ‹English → Khmer›", "Apple Intelligence isn't available" (Polish), "The whole text is the ‹card number›" (nothing left to hide around). Titles stay on one line; a long host is shortened in the middle.
+- ↑ ↓ and the pointer (only when it moves, as in the action menu) move the highlight over the choices that can run; Return runs the highlighted one; ⌘↩ and ⇧⌘↩ run theirs directly. The highlight starts on "on this Mac" when it can run, else on nothing, so Return never sends text unless the user moved there.
 - Esc closes; ⌫ goes back to text read from a screen area; ⌘C copies nothing. No remembered choice: every flagged text asks again.
 - A failed choice shows the warning again with a warning sign on a light red circle, the reason as the title, what happened to the text under it ("Nothing was sent. …", "The API key was never sent."), and the other choices.
 

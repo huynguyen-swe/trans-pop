@@ -32,6 +32,8 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         var choice: SensitiveChoice
         var title: String
         var isEnabled: Bool
+        /// Why it is dimmed, shown right under it: "The whole text is the card number".
+        var note: String? = nil
     }
 
     /// In bold: "Looks like an API key", or, after a choice failed, why.
@@ -43,8 +45,6 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
     /// A short piece of the text around the first finding, the secret itself mostly hidden.
     var excerpt: String?
     var options: [Option]
-    /// Why a choice is dimmed, under the list.
-    var notes: [String]
     /// "an API key" (see `descriptionPhrase`), for the texts after a failure.
     var found: String
     /// "API key" (see `kindsPhrase`).
@@ -82,25 +82,21 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
                      onThisMacAvailable: Bool, languagePair: String? = nil) -> SensitivePrompt {
         let masked = SensitiveTextMask.hide(text, findings: findings)
         let kinds = Self.kindsPhrase(findings)
-        var notes: [String] = []
-
         let onThisMacTitle: String
         var onThisMacEnabled = onThisMacAvailable
+        var onThisMacNote: String?
         switch work {
         case .translate:
             onThisMacTitle = "Translate on this Mac"
-            if !onThisMacAvailable {
-                notes.append("Apple can't translate \(languagePair ?? "this text") on this Mac.")
-            }
+            if !onThisMacAvailable { onThisMacNote = "Apple can't translate \(languagePair ?? "this text")" }
         case .fixGrammar:
             onThisMacTitle = onThisMacAvailable ? "Fix grammar on this Mac" : "Fix spelling only on this Mac"
             onThisMacEnabled = true
         case .polish:
             onThisMacTitle = "Polish on this Mac"
-            if !onThisMacAvailable { notes.append("Apple Intelligence isn't available on this Mac.") }
+            if !onThisMacAvailable { onThisMacNote = "Apple Intelligence isn't available" }
         }
         let hideEnabled = !masked.isOnlyPlaceholders
-        if !hideEnabled { notes.append("The whole text is the \(kinds), so there's nothing left to send.") }
 
         let action = switch work {
         case .translate: "translate with \(destination)"
@@ -114,11 +110,11 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
             detail: "Nothing has been sent yet.",
             excerpt: findings.first.map { excerpt(of: text, around: $0) },
             options: [
-                Option(choice: .onThisMac, title: onThisMacTitle, isEnabled: onThisMacEnabled),
-                Option(choice: .hideAndSend, title: "Hide it and \(action)", isEnabled: hideEnabled),
+                Option(choice: .onThisMac, title: onThisMacTitle, isEnabled: onThisMacEnabled, note: onThisMacNote),
+                Option(choice: .hideAndSend, title: "Hide it and \(action)", isEnabled: hideEnabled,
+                       note: hideEnabled ? nil : "The whole text is the \(kinds)"),
                 Option(choice: .sendAnyway, title: anywayTitle, isEnabled: true),
             ],
-            notes: notes,
             found: found,
             kinds: kinds,
             highlighted: onThisMacEnabled ? .onThisMac : nil
@@ -137,7 +133,6 @@ nonisolated struct SensitivePrompt: Equatable, Sendable {
         case .sendAnyway: nil
         }
         prompt.options = options.filter { $0.choice != failed }
-        prompt.notes = []
         if prompt.highlighted == failed { prompt.highlighted = nil }
         return prompt
     }

@@ -46,17 +46,26 @@ struct SensitivePromptView: View {
             .padding(.top, 6)
             .padding(.bottom, 8)
 
+            // Sets the choices apart from the warning: on the popup's material the two had the same
+            // weight and color.
+            Divider().padding(.horizontal, 8)
+            Text("Choose what to do")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+                .padding(.bottom, 3)
+
             ForEach(Array(prompt.options.enumerated()), id: \.offset) { _, option in
                 row(option)
-            }
-
-            ForEach(prompt.notes, id: \.self) { note in
-                Text(note)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 4)
+                if let note = option.note, !option.isEnabled {
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 3)
+                }
             }
 
             HStack(spacing: 12) {
@@ -66,7 +75,7 @@ struct SensitivePromptView: View {
                         .accessibilityLabel("Back to the text read from the screen area")
                 }
                 Spacer(minLength: 0)
-                Text("Esc to close")
+                Text("↑↓ to move · Esc to close")
                     .foregroundStyle(.tertiary)
             }
             .font(.system(size: 11))
