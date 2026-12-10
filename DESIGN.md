@@ -249,6 +249,17 @@ If the fallback engine was used, the popup looks the same; it is not announced. 
 - Speaker (dictionary view only): plays Google's voice from the unofficial `translate_tts` endpoint (`?ie=UTF-8&client=gtx&tl=<lang>&q=<word>`, no key or signature, an MP3 of a few KB, tested 2026-11-30), kept in memory only while it plays — no cache, nothing on disk. If Google can't be reached or answers anything but audio, the macOS system voice for the language reads it (`AVSpeechSynthesizer`, offline). Clicking again while loading or speaking stops.
 - Left out on purpose: tabs, star, share, frequency bars.
 - The dictionary data is fetched in the same request as the translation (no second round trip), so expanding is instant.
+- **Built from one AppKit text view** (`DictionaryText` builds the content, `DictionaryTextView` shows it; plan 8, 2026-12-10; before, a SwiftUI view whose texts each had their own selection, which `⌘C` couldn't read).
+  - One `NSTextView` (TextKit 2) holds the whole view, so a selection can run from the translation to the definitions, and `⌘C` reads `selectedRange()`.
+  - Copying (`⌘C`, right-click → Copy, drags) writes plain text only: the text as shown, the columns of a row and a bullet's gap as one space, no button characters, one blank line between blocks. Nothing selected: `⌘C` copies the translation.
+  - "Show less" and the speaker are real buttons placed over attachments that keep their space in the text (`frameForTextAttachment(at:)` after layout). AppKit's text view asks an attachment for a view provider but never showed its view: it drew a picture of the button that couldn't be clicked.
+  - Chips and dividers are layer-backed views under the text view's selection view, each a layer with a background color: a selected chip shows the selection. Drawn with the text (layout fragments), chips covered the selection; drawn in `draw(_:)`, expanding a shown popup took about 50 MB of graphics memory for a second.
+  - Chips stay text (selectable, copied with their row) and wrap between words; chips are 4 pt apart side by side and at least 4 pt apart when they wrap (the line spacing adds the 1 pt their fill reaches past the text above and below).
+  - The I-beam shows only over lines of text; the padding, the gaps and the buttons keep the arrow.
+  - The view takes the popup's plain appearance (see "Panel implementation" → "Colors on the material").
+  - Accessibility: a text area labeled "Dictionary", with "Show less" ("Hide dictionary") and the speaker ("Play pronunciation of ‹word›") as its buttons. The labels are on the button cells, the elements VoiceOver reads.
+  - Measured in the Debug app on "run" (2026-12-10, against the SwiftUI view): expanding takes 22–31 ms the first time (33–51 ms before) and about 11 ms after (about 24 ms); memory grows about 4 MB while it is open (5 MB), 31.5 MB after 16 toggles (38 MB).
+  - The height is laid out from the top, in order: `usageBoundsForTextContainer` (or laying out from the end) gave estimated positions, 80 pt short for "run".
 
 Visual rules:
 
@@ -256,7 +267,7 @@ Visual rules:
 - Width: fits the text, max 320 pt, then wraps; height grows up to ~40% of the screen, then scrolls.
 - Text: system font 14 pt, line height ~1.5, label color; selectable. Follows light/dark mode automatically.
 - Placement: just below-right of the pointer; flips above / to the left when it would leave the screen.
-- Keyboard: `Esc` closes; `⌘C` copies the whole translation when nothing inside the popup is selected.
+- Keyboard: `Esc` closes; `⌘C` copies the text selected inside the popup (the dictionary view included), or the whole translation when nothing is selected.
 - Closing: click outside, `Esc`, or pressing the hotkey again with no new selection. No auto-dismiss timer.
 - Quick fade-in (~100 ms), no other animation.
 
@@ -308,6 +319,11 @@ Deferred (not v1): more engines (official Cloud API, LLM), history, Services men
 - Position next to `NSEvent.mouseLocation`, clamped to the `visibleFrame` of the `NSScreen` that contains the mouse (not `NSScreen.main`). Later: anchor to the selection rect via AX `kAXBoundsForRangeParameterizedAttribute`.
 - Override `canBecomeKey = true` so the panel receives `Esc`.
 - The text's scroller stays overlaid (`scrollerStyle = .overlay` after every layout): a legacy scroller (mouse attached, or "Show scroll bars: Always") took its width from the text and clipped the ends of lines in long results.
+- **Colors on the material (rule).** The popup's content sits on an `NSVisualEffectView`, which gives every view inside it a vibrant appearance (`VibrantLight` / `VibrantDark`). System colors (label grays, `quaternaryLabelColor`, `separatorColor`) are meant to be drawn vibrant there, and both ways of getting it wrong were seen:
+  - Drawn by a view that isn't vibrant, they come out wrong. The dictionary's `NSTextView` showed gray text faint, and chip fills and dividers lighter than the material (2026-12-10).
+  - Drawn vibrant (SwiftUI's `.secondary`), gray text follows the windows behind: nearly black over dark windows (2026-12-09).
+  - So AppKit views that draw system colors take the popup's plain appearance (`appearance = ` the `PopupContentView`'s `effectiveAppearance`: Aqua / DarkAqua, set again in `viewDidChangeEffectiveAppearance`), and SwiftUI gray text uses `PopupGray`.
+  - Check new popup content live, on the material over light and dark windows, in light and dark mode. Snapshots (`--snapshot`) paint a solid background and don't show these mistakes.
 - Close on outside click: `NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])`.
 - Errors (no selection, no permission, rate limited, network) are shown in the popup, never silently swallowed.
 - Closing the popup for any reason (Esc, a click elsewhere, a hotkey, a link) cancels the task behind it: nothing is sent after the user dismissed it. The one exception is Vision's one-time model preparation (see "6. Translate a screen area"), which finishes on its own, at most 60 s. URLSession requests stop on cancellation. Vision's request throws `requestCancelled` right away (measured 2026-12-01: ~1 ms into a normal read, and 2 s into first-run model preparation, after which the process dropped from ~17 % CPU to 0 %).

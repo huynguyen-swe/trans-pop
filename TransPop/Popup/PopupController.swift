@@ -193,13 +193,13 @@ final class PopupController {
 
         let size: CGSize
         if isDictionaryExpanded, case .result(let translation) = state, let word = translation.word {
-            let view = DictionaryView(
+            size = content.applyDictionary(
                 translation: translation.text,
                 word: word,
+                maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction,
                 onCollapse: { [weak self] in self?.toggleDictionary() },
                 onSpeak: { [weak self] in self?.speech.toggle(word.source, language: translation.detectedSource) }
             )
-            size = content.applyDictionary(view, maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction)
         } else if case .actionMenu(let model) = state {
             size = content.applyMenu(ActionMenuView(
                 model: model,
@@ -474,7 +474,8 @@ final class PopupController {
         }
     }
 
-    /// Copies the selection inside the popup, or the whole translation when nothing is selected.
+    /// Copies the selection inside the popup (in the expanded dictionary too), or the whole
+    /// translation when nothing is selected.
     /// For a rewrite result, the clean text is copied, never the marks: a selection only counts
     /// while the clean text is shown.
     private func copyText() -> Bool {
@@ -487,7 +488,7 @@ final class PopupController {
                 ? (content.textView.string as NSString).substring(with: selection)
                 : presentation.output
         } else if isDictionaryExpanded {
-            text = state.text
+            text = content.dictionarySelectedText ?? state.text
         } else {
             let textView = content.textView
             let selection = textView.selectedRange()
