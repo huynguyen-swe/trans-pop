@@ -88,7 +88,10 @@ final class PopupContentView: NSView {
     private let scrollView = NSScrollView()
     private let background = NSVisualEffectView()
     private let dictionaryButton = NSButton()
+    /// SwiftUI content that fills the popup (action menu, language list, sensitive text warning).
     private let dictionaryHost = NSHostingView(rootView: AnyView(EmptyView()))
+    /// The expanded dictionary view; shares the scroll view with `dictionaryHost`.
+    private let dictionaryText = DictionaryTextView()
     /// AppKit scroll view around the dictionary: a SwiftUI ScrollView shifted and clipped the content.
     private let dictionaryScroll = NSScrollView()
     /// Footer of a rewrite result (Copy, change count or "Show changes", note).
@@ -131,7 +134,7 @@ final class PopupContentView: NSView {
         rewriteFooter.isHidden = true
         readTextMenu.isHidden = true
         dictionaryScroll.isHidden = true
-        dictionaryHost.rootView = AnyView(EmptyView())
+        clearFilledContent()
         scrollView.isHidden = false
         textView.setAccessibilityLabel("Translation")
 
@@ -210,7 +213,7 @@ final class PopupContentView: NSView {
         linkAction = nil
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = true
-        dictionaryHost.rootView = AnyView(EmptyView())
+        clearFilledContent()
         readTextMenu.isHidden = true
         scrollView.isHidden = false
         textView.setAccessibilityLabel("Translation")
@@ -259,7 +262,7 @@ final class PopupContentView: NSView {
         linkAction = nil
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = true
-        dictionaryHost.rootView = AnyView(EmptyView())
+        clearFilledContent()
         scrollView.isHidden = false
         textView.setAccessibilityLabel("Text read from the screen area")
 
@@ -303,32 +306,54 @@ final class PopupContentView: NSView {
     }
 
     /// Shows the expanded dictionary layout and returns its size, capped at `maxHeight` (then it scrolls).
-    func applyDictionary(_ view: DictionaryView, maxHeight: CGFloat) -> CGSize {
-        applyHosted(AnyView(view), maxHeight: maxHeight)
+    func applyDictionary(translation: String, word: WordInfo, maxHeight: CGFloat,
+                         onCollapse: @escaping () -> Void, onSpeak: @escaping () -> Void) -> CGSize {
+        dictionaryHost.rootView = AnyView(EmptyView())
+        // The text view sits on the material, which gives it a vibrant appearance, but a text view
+        // doesn't draw vibrant: the system grays came out faint and the chips and dividers light.
+        // It takes the popup's plain appearance, as the popup's other gray text does (`PopupGray`).
+        dictionaryText.appearance = effectiveAppearance
+        dictionaryText.onCollapse = onCollapse
+        dictionaryText.onSpeak = onSpeak
+        let height = dictionaryText.show(translation: translation, word: word)
+        return fill(with: dictionaryText, size: CGSize(width: DictionaryTextView.width, height: height), maxHeight: maxHeight)
     }
 
     /// A SwiftUI view filling the popup, scrolling beyond `maxHeight`.
     private func applyHosted(_ view: AnyView, maxHeight: CGFloat) -> CGSize {
+        dictionaryText.clear()
+        dictionaryHost.rootView = view
+        let content = dictionaryHost.fittingSize
+        return fill(with: dictionaryHost, size: CGSize(width: ceil(content.width), height: ceil(content.height)), maxHeight: maxHeight)
+    }
+
+    /// Shows `document` filling the popup, scrolled to the top, and returns the popup's size.
+    private func fill(with document: NSView, size contentSize: CGSize, maxHeight: CGFloat) -> CGSize {
         linkAction = nil
         rewriteFooter.isHidden = true
         readTextMenu.isHidden = true
         scrollView.isHidden = true
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = false
+        if dictionaryScroll.documentView !== document { dictionaryScroll.documentView = document }
 
-        dictionaryHost.rootView = view
-        let content = dictionaryHost.fittingSize
-        let contentSize = CGSize(width: ceil(content.width), height: ceil(content.height))
         let visibleHeight = min(contentSize.height, floor(maxHeight))
-
-        dictionaryHost.frame = NSRect(origin: .zero, size: contentSize)
+        document.frame = NSRect(origin: .zero, size: contentSize)
         dictionaryScroll.frame = NSRect(x: 0, y: 0, width: contentSize.width, height: visibleHeight)
         dictionaryScroll.hasVerticalScroller = contentSize.height > visibleHeight
+        // A legacy scroller would take its width from the content; keep it overlaid (as for the text).
+        dictionaryScroll.scrollerStyle = .overlay
         // Start at the top.
-        let top = dictionaryHost.isFlipped ? 0 : contentSize.height - visibleHeight
+        let top = document.isFlipped ? 0 : contentSize.height - visibleHeight
         dictionaryScroll.contentView.scroll(to: NSPoint(x: 0, y: top))
         dictionaryScroll.reflectScrolledClipView(dictionaryScroll.contentView)
         return CGSize(width: contentSize.width, height: visibleHeight)
+    }
+
+    /// Empties what fills the popup (SwiftUI content, the dictionary) when the text is shown instead.
+    private func clearFilledContent() {
+        dictionaryHost.rootView = AnyView(EmptyView())
+        dictionaryText.clear()
     }
 
     #if DEBUG
@@ -354,6 +379,7 @@ final class PopupContentView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             background.layer?.borderColor = NSColor.separatorColor.cgColor
         }
+        dictionaryText.appearance = effectiveAppearance
     }
 
     // MARK: - Private

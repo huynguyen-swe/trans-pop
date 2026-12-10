@@ -39,17 +39,18 @@ Accessibility today: "Hide dictionary" on Show less, "Play pronunciation of ‹w
 - A new `DictionaryTextView` (an `NSTextView` subclass) built with TextKit 2 (`NSTextView(usingTextLayoutManager: true)`). It is not editable, it is selectable, and it draws no background. It sits in the scroll view that hosts the dictionary today, in place of the `NSHostingView`.
 - A builder, `DictionaryText.attributedString(translation:word:) -> NSAttributedString`, makes the whole content as one attributed string from `WordInfo`. It is a pure function, so it can be unit tested. The grouping and limits move into it from `DictionaryView`.
 - **Why one view and not several `NSTextView`s:** several views would bring back the problem of a selection that stays inside one block, plus keeping track of which one holds the selection. One view gives one `selectedRange()`.
-- **Why TextKit 2:** it puts real views inside the text through `NSTextAttachmentViewProvider` (the buttons below) and draws custom backgrounds through `NSTextLayoutFragment` (chips, dividers). Both are public API. TextKit 1 would need buttons laid over the text at positions computed from glyph rects, recomputed on every layout. The collapsed popup's text view stays on TextKit 1 as it is.
+- **Why TextKit 2:** its layout fragments give each line's position and each character's place on it (for the chips and dividers the view draws) and an attachment's frame (`frameForTextAttachment(at:)`, for the buttons below); all public API. The collapsed popup's text view stays on TextKit 1 as it is.
 
 ### Each part
 
 - **Translation and text parts:** attributed runs with today's fonts and colors (semantic `NSColor`s, so dark mode follows by itself). Gaps between blocks come from `paragraphSpacing` / `paragraphSpacingBefore`.
-- **"Show less ⌃" and the speaker:** attachments whose view provider gives a real `NSButton`. Show less sits in its own paragraph under the translation. The speaker sits at the end of the word's line, aligned to the baseline as today. Each attachment is as big as its button. The buttons call today's closures (`onCollapse`, `onSpeak`).
-- **Dividers:** a paragraph marked with a custom attribute. Its layout fragment draws a hairline in the separator color across the width.
+- **"Show less ⌃" and the speaker:** an attachment as big as the button keeps its space in the text (Show less in its own paragraph under the translation; the speaker at the end of the word's line, centered 4 pt above the baseline as today), and the real `NSButton` is placed over it, a subview of the text view, from `frameForTextAttachment(at:)` after layout. The text is laid out again only when the content changes (the width is fixed), so the buttons stay in place. The buttons call today's closures (`onCollapse`, `onSpeak`).
+  - Changed in M1: the plan put the buttons inside the text through `NSTextAttachmentViewProvider`. AppKit's text view (macOS 27) asked the attachment for its view provider but never loaded the view: it drew a picture of the button (`image(for:…)`) that couldn't be clicked, and no button was in the view hierarchy.
+- **Dividers:** a paragraph marked with a custom attribute; a hairline in the separator color is drawn across the width.
 - **Section headers, part-of-speech labels, bullets:** plain text with attributes. A meaning is a paragraph with a hanging indent (`"•\t"` and a tab stop), and its example is a line in that same paragraph, so it hangs under the gloss as today.
 - **"Other translations" rows:** one paragraph per row, with two tab stops for the part-of-speech column and the chips column. The term column is as wide as the widest term, capped (so a long term doesn't push the chips off). A row that wraps continues under the chips column (head indent).
-- **Chips** (decision 2): back-translations stay text (selectable and copied). A custom attribute marks them, and their layout fragment draws the rounded quaternary background behind each one. Kerning on a space each side makes the 6 pt padding. A long chip wraps at a word boundary (today it breaks inside a word: "measurem / ent").
-- **Height and width:** the content is laid out at 400 − 28 pt, and the height is read from `textLayoutManager.usageBoundsForTextContainer` after `ensureLayout`. The 60% cap, scrolling from the top, and growing from the top-left stay in `PopupController` / `PopupContentView` as today.
+- **Chips** (decision 2): back-translations stay text (selectable and copied). A custom attribute marks them, and the rounded quaternary background is drawn behind each one. Kerning on a space each side makes the 6 pt padding. A long chip wraps at a word boundary (today it breaks inside a word: "measurem / ent").
+- **Height and width:** the content is laid out at 400 − 28 pt, and the height is the bottom of the last layout fragment, laid out from the top in order. (Changed in M1: `usageBoundsForTextContainer` after `ensureLayout`, or laying out from the end, gave estimated positions, 80 pt short for "run".) The 60% cap, scrolling from the top, and growing from the top-left stay in `PopupController` / `PopupContentView` as today.
 
 ### Copying
 
@@ -79,8 +80,9 @@ Accessibility today: "Hide dictionary" on Show less, "Play pronunciation of ‹w
 TransPop/Popup/
   DictionaryText.swift        builds the attributed string from WordInfo (grouping, limits, attributes), and
                               gives the plain text to copy for a range (no attachment characters)
-  DictionaryTextView.swift    NSTextView subclass (TextKit 2): button attachments, layout fragments for
-                              chips and dividers, writeSelection(to:type:) for its own Copy
+  DictionaryTextView.swift    NSTextView subclass (TextKit 2): buttons placed over their attachments,
+                              chips and dividers drawn under the selection, the I-beam only over text,
+                              writeSelection(to:type:) for its own Copy
   PopupContentView.swift      applyDictionary takes the text view instead of a hosting view; measures it
   PopupController.swift       copyText reads the dictionary view's selectedRange
   DictionaryView.swift        removed
@@ -109,6 +111,8 @@ TransPop/Popup/
 ## Milestones
 
 **M1: the text view.** Write `DictionaryText` and `DictionaryTextView` (text, buttons, chips, dividers), switch `PopupContentView` over to them, and remove `DictionaryView`. Then compare snapshots in light and dark mode and add the unit tests for the builder.
+
+- Status (2026-12-10): M1 built. `DictionaryText` and `DictionaryTextView` replace `DictionaryView`; 6 new unit tests for the builder (order, chips, dividers, missing parts, columns, limits), 321 tests pass. Snapshots of "measurement", "run", "Floor" and "hello", light and dark, match the SwiftUI view within about 1 pt (the first line under "Definitions" sits 1 pt higher). Two differences on purpose: glosses use the full width (SwiftUI wrapped a word earlier), and a long chip wraps between words ("mensuration" moves to the next line instead of "measurem / ent"). Checked in the Debug app: both buttons are in the view hierarchy where their space is, a hit test there finds them, and Show less's action collapses the view. Clicks with a real pointer and the speaker's sound not checked yet. Found while building: the caret position before a chip lies inside the kerned gap in front of it, so chips are measured back from their end; a centered "Show less" title sat 2 pt right of the text (now left-aligned, the chevron 4 pt after it as before). Chips that wrap touched the chips above them (a line is 17 pt, a chip 16.5 pt): rows get the 4 pt chip gap as line spacing, which TextKit 2 puts above every line but the text's first, so it comes out of the space before the row. First UI test in the release build (2026-12-10) found three more, fixed: (1) on the popup's material the text view inherits a vibrant appearance (`VibrantLight` / `VibrantDark`) but doesn't draw vibrant, so gray text came out faint and chips and dividers light; it now takes the popup's plain appearance (Aqua / DarkAqua), as the popup's other gray text does (`PopupGray`). (2) Chips drawn by layout fragments covered the selection; chips and dividers are now drawn by the text view itself, which draws under its selection view (no custom layout fragments any more). (3) The I-beam showed over the whole view, buttons and padding included; it now shows only over lines of text, up to a button on the line.
 
 **M2: copying and finish.** Make `⌘C` and the text view's own Copy use `selectedRange()`, check accessibility, measure performance, and update DESIGN.md: "Dictionary view" (built from one text view, selecting across sections, what is copied) and the popup's keyboard line.
 

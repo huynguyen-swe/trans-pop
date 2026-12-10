@@ -193,13 +193,13 @@ final class PopupController {
 
         let size: CGSize
         if isDictionaryExpanded, case .result(let translation) = state, let word = translation.word {
-            let view = DictionaryView(
+            size = content.applyDictionary(
                 translation: translation.text,
                 word: word,
+                maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction,
                 onCollapse: { [weak self] in self?.toggleDictionary() },
                 onSpeak: { [weak self] in self?.speech.toggle(word.source, language: translation.detectedSource) }
             )
-            size = content.applyDictionary(view, maxHeight: visibleFrame.height * Self.dictionaryMaxHeightFraction)
         } else if case .actionMenu(let model) = state {
             size = content.applyMenu(ActionMenuView(
                 model: model,
