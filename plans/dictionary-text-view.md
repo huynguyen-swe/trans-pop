@@ -1,0 +1,119 @@
+# Plan: the dictionary view as one AppKit text view
+
+Status is tracked in [README.md](README.md).
+
+## Goal
+
+- The expanded dictionary view (one word: translation, word, phonetics, other translations, definitions) is drawn by one `NSTextView` instead of the SwiftUI `DictionaryView`.
+- Selecting and copying work with supported AppKit calls only: `⌘C` reads `selectedRange()` as the collapsed popup does. No guessing from the pasteboard.
+- One selection can run across the whole view (translation, word, other translations, definitions), which SwiftUI texts can't do (each `Text` has its own selection).
+- The view looks the same as today, in light and dark mode.
+
+## Why (2026-12-10)
+
+Reported: with a gloss selected in the expanded view, `⌘C` copied the translation. `PopupController.copyText()` copies `state.text` whenever the dictionary is expanded, because SwiftUI's selectable texts (`.textSelection(.enabled)`) don't expose their selection.
+
+A first fix (branch `fix/dictionary-copy-selection`, dropped unmerged on 2026-12-10) worked around that. `⌘C` sends `copy:` to the panel's first responder, SwiftUI's private `AppKitTextInteractionView`, then compares `NSPasteboard.changeCount` before and after. It relies on that Copy leaving the pasteboard alone when nothing is selected. That is measured behavior, not documented API: a SwiftUI update could change it. With one `NSTextView` the selection is ours to read.
+
+## Today's view (what to keep)
+
+From `DictionaryView.swift` and `PopupContentView.applyDictionary`:
+
+| Part | Look |
+|---|---|
+| Translation | 14 pt, line spacing 3, label color (as in the collapsed popup) |
+| "Show less ⌃" | 12 pt link color, chevron 9 pt semibold, 2 pt under the translation, exactly where "Dictionary ⌄" is when collapsed |
+| Divider | then 12 pt gaps between blocks |
+| Word · phonetics · speaker | word 17 pt semibold; phonetics 13 pt secondary; speaker: a 24 × 24 pt button, `speaker.wave.2` 12 pt, quaternary rounded background (radius 6) |
+| "Other translations" | header 11 pt semibold secondary; rows: term 14 pt · part of speech 12 pt secondary · up to 3 back-translations as chips (12 pt secondary, quaternary rounded background radius 4, padding 6 × 1); columns aligned like a grid (10 pt column gap, 7 pt row gap) |
+| "Definitions" | header as above; per part of speech: label 12 pt semibold link color; each meaning: "•" 13 pt secondary, gloss 13 pt, example 12 pt italic secondary in quotes, hanging under the gloss |
+| Limits | 4 alternatives and 2 definitions per part of speech, 3 parts of speech (`grouped(_:by:limit:)`) |
+| Frame | 400 pt wide (320 when collapsed), popup padding 10 × 14 pt with 14 pt at the bottom; grows from the top-left; scrolls past 60% of the screen height, starting at the top |
+
+Accessibility today: "Hide dictionary" on Show less, "Play pronunciation of ‹word›" on the speaker, the bullet hidden.
+
+## Design
+
+### One text view, TextKit 2
+
+- A new `DictionaryTextView` (an `NSTextView` subclass) built with TextKit 2 (`NSTextView(usingTextLayoutManager: true)`). It is not editable, it is selectable, and it draws no background. It sits in the scroll view that hosts the dictionary today, in place of the `NSHostingView`.
+- A builder, `DictionaryText.attributedString(translation:word:) -> NSAttributedString`, makes the whole content as one attributed string from `WordInfo`. It is a pure function, so it can be unit tested. The grouping and limits move into it from `DictionaryView`.
+- **Why one view and not several `NSTextView`s:** several views would bring back the problem of a selection that stays inside one block, plus keeping track of which one holds the selection. One view gives one `selectedRange()`.
+- **Why TextKit 2:** it puts real views inside the text through `NSTextAttachmentViewProvider` (the buttons below) and draws custom backgrounds through `NSTextLayoutFragment` (chips, dividers). Both are public API. TextKit 1 would need buttons laid over the text at positions computed from glyph rects, recomputed on every layout. The collapsed popup's text view stays on TextKit 1 as it is.
+
+### Each part
+
+- **Translation and text parts:** attributed runs with today's fonts and colors (semantic `NSColor`s, so dark mode follows by itself). Gaps between blocks come from `paragraphSpacing` / `paragraphSpacingBefore`.
+- **"Show less ⌃" and the speaker:** attachments whose view provider gives a real `NSButton`. Show less sits in its own paragraph under the translation. The speaker sits at the end of the word's line, aligned to the baseline as today. Each attachment is as big as its button. The buttons call today's closures (`onCollapse`, `onSpeak`).
+- **Dividers:** a paragraph marked with a custom attribute. Its layout fragment draws a hairline in the separator color across the width.
+- **Section headers, part-of-speech labels, bullets:** plain text with attributes. A meaning is a paragraph with a hanging indent (`"•\t"` and a tab stop), and its example is a line in that same paragraph, so it hangs under the gloss as today.
+- **"Other translations" rows:** one paragraph per row, with two tab stops for the part-of-speech column and the chips column. The term column is as wide as the widest term, capped (so a long term doesn't push the chips off). A row that wraps continues under the chips column (head indent).
+- **Chips** (decision 2): back-translations stay text (selectable and copied). A custom attribute marks them, and their layout fragment draws the rounded quaternary background behind each one. Kerning on a space each side makes the 6 pt padding. A long chip wraps at a word boundary (today it breaks inside a word: "measurem / ent").
+- **Height and width:** the content is laid out at 400 − 28 pt, and the height is read from `textLayoutManager.usageBoundsForTextContainer` after `ensureLayout`. The 60% cap, scrolling from the top, and growing from the top-left stay in `PopupController` / `PopupContentView` as today.
+
+### Copying
+
+- `⌘C` in the popup: `copyText()` reads `selectedRange()` of the dictionary text view, the same way it reads the collapsed text view. If nothing is selected, it copies the translation. `copyDictionarySelection` and its pasteboard check go away.
+- What a selection copies: the text as shown, without the attachment characters (U+FFFC for the buttons), with one space between the columns of a row (decision 3): "measurement 'meZHərm(ə)nt", "cách đo lường danh từ measure measurement", "• the action of measuring something.". The tab stops that align the columns become spaces in the copy. This text comes from one function, used both by `⌘C` and by the text view's own Copy (right-click → Copy): override `writeSelection(to:type:)`.
+- Plain text only, as today: rich text, fonts and colors are not copied.
+
+### Accessibility
+
+- The text view's label is "Dictionary". VoiceOver reads its text in order, as one block of text.
+- The buttons keep their labels ("Hide dictionary", "Play pronunciation of ‹word›") as real `NSButton`s inside the text.
+- Bullets and dividers are read as nothing. Headers are plain text; they are not marked as headings, which is the same as today.
+
+### What stays the same
+
+- The collapsed popup, the "Dictionary ⌄" button, ⌥D to toggle, Esc, the speaker's behavior (`SpeechPlayer`), the data (`WordInfo`), and the limits.
+
+## Decisions (2026-12-10, with the user)
+
+1. **The first fix is dropped**, not merged: it would ship the pasteboard heuristic this plan removes. Until this plan ships, `⌘C` in the expanded view copies the translation, as in 0.8.
+2. **Chips are text with a frame**: back-translations stay text (selectable, copied with their row), with the rounded background drawn behind them.
+3. **Copied text uses spaces**, not tabs, between the columns of a row: "cách đo lường danh từ measure measurement".
+
+## Code
+
+```
+TransPop/Popup/
+  DictionaryText.swift        builds the attributed string from WordInfo (grouping, limits, attributes), and
+                              gives the plain text to copy for a range (no attachment characters)
+  DictionaryTextView.swift    NSTextView subclass (TextKit 2): button attachments, layout fragments for
+                              chips and dividers, writeSelection(to:type:) for its own Copy
+  PopupContentView.swift      applyDictionary takes the text view instead of a hosting view; measures it
+  PopupController.swift       copyText reads the dictionary view's selectedRange
+  DictionaryView.swift        removed
+```
+
+## Tests and checks
+
+- **Unit tests (`DictionaryText`):**
+  - order and content of the sections;
+  - the limits (4 / 2 / 3);
+  - a word without phonetics, alternatives or definitions;
+  - the plain text a range copies: attachment characters are dropped and a selection across sections copies them in order;
+  - an empty selection copies the translation (through `PopupController`'s copy rule, kept as a small pure function).
+- **Snapshots:** `--selftest-popup <word> --expanded [--dark] --snapshot <png>`, before and after, side by side.
+  - Words: "measurement", "run" (many rows), "Floor" (no phonetics), "bank" en → ja, "chạy" vi → en, and a long term that wraps.
+  - The look can't be pixel-identical (TextKit lays out text differently from SwiftUI). Differences beyond a point or two in a gap get fixed or reported.
+- **In the app:**
+  - select across sections and press ⌘C;
+  - right-click → Copy;
+  - Show less and the speaker by click and by VoiceOver;
+  - scroll a long entry;
+  - ⌥D toggles;
+  - dark mode.
+- **Performance:** measure the time from the toggle to the laid-out popup, before (SwiftUI) and after, on "run" (the largest entry). Also measure the memory the popup keeps while open. Report both numbers. Expected to be the same or lower: one text view instead of a SwiftUI hierarchy with a hosting view.
+
+## Milestones
+
+**M1: the text view.** Write `DictionaryText` and `DictionaryTextView` (text, buttons, chips, dividers), switch `PopupContentView` over to them, and remove `DictionaryView`. Then compare snapshots in light and dark mode and add the unit tests for the builder.
+
+**M2: copying and finish.** Make `⌘C` and the text view's own Copy use `selectedRange()`, check accessibility, measure performance, and update DESIGN.md: "Dictionary view" (built from one text view, selecting across sections, what is copied) and the popup's keyboard line.
+
+## Left out
+
+- Rich text copying.
+- Selecting in the collapsed popup (already an `NSTextView`).
+- Other SwiftUI views in the popup (the action menu, footers, the language list): they don't hold text to select.
