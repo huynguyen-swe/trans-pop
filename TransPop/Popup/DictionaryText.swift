@@ -21,6 +21,8 @@ enum DictionaryText {
     static let blockGap: CGFloat = 12
     /// Horizontal padding inside a chip; chips sit this far from their text on both sides.
     nonisolated static let chipPadding: CGFloat = 6
+    /// Space above and below a chip's text; the chip's fill reaches this far past the line's text.
+    nonisolated static let chipVerticalPadding: CGFloat = 1
     /// Gap between two chips.
     static let chipGap: CGFloat = 4
     /// Space between the columns of "Other translations".
@@ -102,9 +104,11 @@ enum DictionaryText {
         let tabs = [NSTextTab(textAlignment: .left, location: partColumn), NSTextTab(textAlignment: .left, location: chipColumn)]
 
         for (index, item) in items.enumerated() {
-            // Chips that wrap keep the same gap above and below as beside each other; without it the
-            // lines' chips touched.
-            builder.paragraph(spacingBefore: index == 0 ? 8 : 7, lineSpacing: chipGap, tabStops: tabs, headIndent: chipColumn) {
+            // Chips that wrap keep at least the gap they have side by side: their fills reach past the
+            // lines' text by their padding, so that is added to the line spacing. (Without line spacing
+            // the lines' chips touched; with the gap alone they were 2.9 pt apart.)
+            builder.paragraph(spacingBefore: index == 0 ? 8 : 7, lineSpacing: chipGap + chipVerticalPadding * 2,
+                              tabStops: tabs, headIndent: chipColumn) {
                 let row = NSMutableAttributedString(string: item.term, attributes: [.font: Fonts.term, .foregroundColor: NSColor.labelColor])
                 row.append(NSAttributedString(string: "\t" + item.partOfSpeech + "\t", attributes: [.font: Fonts.partOfSpeech, .foregroundColor: NSColor.secondaryLabelColor]))
                 for (chipIndex, chip) in item.backTranslations.prefix(3).enumerated() {
@@ -166,7 +170,9 @@ enum DictionaryText {
 
     /// A space whose advance is `width` (kerning makes up the difference).
     private static func gap(_ width: CGFloat, font: NSFont) -> NSAttributedString {
-        NSAttributedString(string: " ", attributes: [.font: font, .kern: width - textWidth(" ", font: font)])
+        // The space's exact width (rounded up, the chips were 3.4 pt apart instead of 4).
+        let space = NSAttributedString(string: " ", attributes: [.font: font]).size().width
+        return NSAttributedString(string: " ", attributes: [.font: font, .kern: width - space])
     }
 
     private static func attachment(_ attachment: NSTextAttachment, font: NSFont) -> NSAttributedString {

@@ -89,7 +89,7 @@ struct DictionaryTextTests {
         #expect(styles[0].headIndent == styles[0].tabStops.last?.location)
         // Wrapped chips get the chip gap between their lines; TextKit 2 puts line spacing above the
         // first line too, so it comes out of the space between rows (7 pt from row to row).
-        #expect(styles[1].lineSpacing == DictionaryText.chipGap)
+        #expect(styles[1].lineSpacing == DictionaryText.chipGap + DictionaryText.chipVerticalPadding * 2)
         #expect(styles[1].paragraphSpacingBefore + styles[1].lineSpacing == 7)
     }
 
@@ -123,6 +123,32 @@ struct DictionaryTextTests {
         danh từ
         • an act or spell of running.
         """)
+    }
+
+    @Test func plainTextDropsTrailingSpacesAndExtraBlankLines() {
+        #expect(DictionaryText.plainText("a  \n\n\n\nb \t\n\n") == "a\n\nb")
+        #expect(DictionaryText.plainText("\n\n\u{FFFC}") == "")
+    }
+
+    @Test func gapsBetweenChipsMakeThePaddingAndTheGap() throws {
+        let text = build(word(alternatives: alternatives))
+        let string = text.string as NSString
+        // The space between "run" and "operate" is kerned to padding + gap + padding.
+        let gap = string.range(of: "run operate").location + 3
+        let font = try #require(text.attribute(.font, at: gap, effectiveRange: nil) as? NSFont)
+        let kern = try #require(text.attribute(.kern, at: gap, effectiveRange: nil) as? CGFloat)
+        let space = NSAttributedString(string: " ", attributes: [.font: font]).size().width
+        #expect(abs(space + kern - (DictionaryText.chipPadding * 2 + DictionaryText.chipGap)) < 0.01)
+        #expect(text.attribute(DictionaryTextAttribute.chip, at: gap, effectiveRange: nil) == nil)
+    }
+
+    @Test func buttonSpacesKeepTheButtonsSizeAndDrawNothing() {
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        let space = ButtonSpace(for: button, baselineOffset: -8)
+        #expect(space.bounds == CGRect(x: 0, y: -8, width: 24, height: 24))
+        // An empty image of its own: without one, an attachment draws a document icon.
+        #expect(space.image?.size == NSSize(width: 24, height: 24))
+        #expect(space.image?.representations.isEmpty == true)
     }
 
     @Test func plainTextOfPartOfALine() {

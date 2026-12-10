@@ -254,7 +254,7 @@ If the fallback engine was used, the popup looks the same; it is not announced. 
   - Copying (`⌘C`, right-click → Copy, drags) writes plain text only: the text as shown, the columns of a row and a bullet's gap as one space, no button characters, one blank line between blocks. Nothing selected: `⌘C` copies the translation.
   - "Show less" and the speaker are real buttons placed over attachments that keep their space in the text (`frameForTextAttachment(at:)` after layout). AppKit's text view asks an attachment for a view provider but never showed its view: it drew a picture of the button that couldn't be clicked.
   - Chips and dividers are layer-backed views under the text view's selection view, each a layer with a background color: a selected chip shows the selection. Drawn with the text (layout fragments), chips covered the selection; drawn in `draw(_:)`, expanding a shown popup took about 50 MB of graphics memory for a second.
-  - Chips stay text (selectable, copied with their row) and wrap between words; wrapped chip lines are 4 pt apart, as chips side by side.
+  - Chips stay text (selectable, copied with their row) and wrap between words; chips are 4 pt apart side by side and at least 4 pt apart when they wrap (the line spacing adds the 1 pt their fill reaches past the text above and below).
   - The I-beam shows only over lines of text; the padding, the gaps and the buttons keep the arrow.
   - The view takes the popup's plain appearance (see "Panel implementation" → "Colors on the material").
   - Accessibility: a text area labeled "Dictionary", with "Show less" ("Hide dictionary") and the speaker ("Play pronunciation of ‹word›") as its buttons. The labels are on the button cells, the elements VoiceOver reads.

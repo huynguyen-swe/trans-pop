@@ -17,10 +17,10 @@ final class DictionaryTextView: NSTextView {
     private let contentStorage: NSTextContentStorage
     /// Where the text is, in this view: lines with text on them, up to a button on the line. The
     /// I-beam shows there; the gaps and the buttons keep the arrow.
-    private var textRects: [NSRect] = []
+    private(set) var textRects: [NSRect] = []
     private let collapseButton = DictionaryTextView.makeCollapseButton()
     private let speakButton = SpeakerButton()
-    private var decorationViews: [DecorationView] = []
+    private(set) var decorationViews: [DecorationView] = []
 
     init() {
         let layoutManager = NSTextLayoutManager()
@@ -155,9 +155,9 @@ final class DictionaryTextView: NSTextView {
                 let start = end - string.attributedSubstring(from: range).size().width
                 found.append(Decoration(kind: .chip, frame: NSRect(
                     x: origin.x + line.typographicBounds.minX + start - DictionaryText.chipPadding,
-                    y: baseline - font.ascender - chipVerticalPadding,
+                    y: baseline - font.ascender - DictionaryText.chipVerticalPadding,
                     width: end - start + DictionaryText.chipPadding * 2,
-                    height: font.ascender - font.descender + chipVerticalPadding * 2
+                    height: font.ascender - font.descender + DictionaryText.chipVerticalPadding * 2
                 )))
             }
         }
@@ -175,8 +175,6 @@ final class DictionaryTextView: NSTextView {
     }
 
     static let chipCornerRadius: CGFloat = 4
-    /// Space above and below a chip's text.
-    static let chipVerticalPadding: CGFloat = 1
 
     // MARK: - Pointer
 
@@ -321,7 +319,7 @@ nonisolated final class ButtonSpace: NSTextAttachment {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
-private struct Decoration {
+struct Decoration {
     enum Kind { case chip, divider }
     let kind: Kind
     let frame: NSRect
@@ -329,8 +327,8 @@ private struct Decoration {
 
 /// One chip or divider: a layer with a background color, no drawing. The color is set again when
 /// light or dark mode changes (layer colors don't follow it on their own).
-private final class DecorationView: NSView {
-    private let kind: Decoration.Kind
+final class DecorationView: NSView {
+    let kind: Decoration.Kind
 
     init(_ decoration: Decoration) {
         kind = decoration.kind
