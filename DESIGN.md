@@ -196,7 +196,20 @@ Each component is unit-testable on its own; `PasteboardGuard` can be tested agai
 
 - Trim whitespace; ignore empty results.
 - Line breaks: `\r\n` and `\r` become `\n`; Unicode's paragraph separator (U+2029) becomes a paragraph break (`\n\n`) and its line separator (U+2028) a line break (`\n`). gtx kept those two as they were, but `translate-pa` turns them into spaces, so a list sent with them came back on one line (2026-12-10).
-- **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, and re-join hyphenated words split across lines.
+- **Unwrap hard line breaks** (common when copying from PDFs): replace single `\n` with a space, keep `\n\n` as paragraph breaks, keep `\n` before a line that starts with a list marker (`•`, `-`, `*`, `1.`, `1)`…), and re-join hyphenated words split across lines.
+  - Known limitation: a list without markers (one item per line, as some apps copy bulleted lists) is joined into one paragraph and translated on one line (reported 2026-12-10).
+  - Two rules that keep more single breaks were measured (2026-12-10) on about 2,100 breaks: lists from README.md and DESIGN.md with their markers removed (keep), DESIGN.md prose hard-wrapped at 60, 80 and 100 characters (join), 12 lines ending in an abbreviation such as "Dr." or "e.g." (join), and a few Vietnamese and Japanese samples.
+    - **B:** keep the break when the line ends a sentence (`.!?:…。！？：`, closing quotes and brackets ignored) and the next line doesn't start lowercase.
+    - **B2:** join the paragraph, split it with `NLTokenizer(unit: .sentence)`, and keep the breaks where a sentence starts.
+
+    | Breaks | Expected | Today | B | B2 |
+    |---|---|---|---|---|
+    | README list (21) | keep | 0% | 86% | 86% |
+    | DESIGN.md lists (162) | keep | 0% | 99% | 98% |
+    | Prose wrapped at 60 / 80 / 100 (1,878) | join | 100% | 96–97% | 97–98% |
+    | Abbreviation at line end (12) | join | 100% | 0% | 92% |
+
+    Both missed list items without a final period ("macOS 26 or later (tested on macOS 27)"), and both kept 2–4% of wrapped-prose breaks that happen to fall at a sentence end (an extra line break, the translation itself is fine). B splits every sentence with an abbreviation at the line end, so Google translates the two halves apart. Time on 20,001 characters: B 0.08 ms, B2 1.55 ms. Decision: keep today's rule rather than add work to every translation (decided 2026-12-10). The prose was synthetic and the abbreviation and Vietnamese/Japanese samples hand-written, so measure on real copied text before revisiting.
 - Text up to 20,000 characters; above 4,500 it is translated in pieces split on paragraph/sentence boundaries (`TextChunker`, `NLTokenizer(unit: .sentence)`).
 
 ### 4. Popup
