@@ -35,4 +35,9 @@ jobs:
           xcodebuild -version
 
       - name: Run unit tests
+        # Vision can't build its text recognition model on these virtual Macs, so the tests that read
+        # text with it are skipped here (see VisionInTests in AreaTranslationTests.swift). xcodebuild
+        # passes TEST_RUNNER_-prefixed variables to the tests without the prefix.
+        env:
+          TEST_RUNNER_TRANSPOP_TESTS_WITHOUT_VISION: "1"
         run: xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
