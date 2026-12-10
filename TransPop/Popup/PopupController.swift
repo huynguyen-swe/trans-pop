@@ -474,7 +474,8 @@ final class PopupController {
         }
     }
 
-    /// Copies the selection inside the popup, or the whole translation when nothing is selected.
+    /// Copies the selection inside the popup (in the expanded dictionary too), or the whole
+    /// translation when nothing is selected.
     /// For a rewrite result, the clean text is copied, never the marks: a selection only counts
     /// while the clean text is shown.
     private func copyText() -> Bool {
@@ -487,7 +488,7 @@ final class PopupController {
                 ? (content.textView.string as NSString).substring(with: selection)
                 : presentation.output
         } else if isDictionaryExpanded {
-            text = state.text
+            text = content.dictionarySelectedText ?? state.text
         } else {
             let textView = content.textView
             let selection = textView.selectedRange()

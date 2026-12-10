@@ -72,6 +72,24 @@ enum DictionaryText {
         return builder.result
     }
 
+    /// The text a selection copies: as shown, without the buttons' attachment characters, the
+    /// columns of a row and a bullet's gap as one space (decision 3), no spaces at line ends, and
+    /// the empty lines left by "Show less" and the dividers made one blank line between blocks.
+    nonisolated static func plainText(_ text: String) -> String {
+        let lines = text
+            .replacingOccurrences(of: "\u{FFFC}", with: "")
+            .replacingOccurrences(of: "\t", with: " ")
+            .components(separatedBy: "\n")
+            .map { $0.replacing(/\s+$/, with: "") }
+        var result: [String] = []
+        for line in lines {
+            if line.isEmpty, result.last?.isEmpty ?? true { continue }
+            result.append(line)
+        }
+        while result.last?.isEmpty == true { result.removeLast() }
+        return result.joined(separator: "\n")
+    }
+
     // MARK: - Sections
 
     /// One paragraph per row: term, tab, part of speech, tab, chips. Two tab stops line the columns

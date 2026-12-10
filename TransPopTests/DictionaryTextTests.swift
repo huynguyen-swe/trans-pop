@@ -102,4 +102,52 @@ struct DictionaryTextTests {
         let parts = (1...5).map { WordInfo.Definition(partOfSpeech: "p\($0)", gloss: "g", example: nil) }
         #expect(DictionaryText.grouped(parts, by: \.partOfSpeech, limit: 2).count == DictionaryText.maxPartsOfSpeech)
     }
+
+    // MARK: - Copying
+
+    @Test func plainTextCleansAttachmentsTabsAndEmptyLines() {
+        let text = build(word(alternatives: alternatives, definitions: definitions)).string
+        #expect(DictionaryText.plainText(text) == """
+        chạy
+
+        run rən
+
+        Other translations
+        chạy động từ run operate go
+        đường chạy danh từ run
+
+        Definitions
+        động từ
+        • move at a speed faster than a walk.
+        “the dog ran across the road”
+        danh từ
+        • an act or spell of running.
+        """)
+    }
+
+    @Test func plainTextOfPartOfALine() {
+        #expect(DictionaryText.plainText("danh từ\trun operate") == "danh từ run operate")
+        #expect(DictionaryText.plainText("\u{FFFC}\n\nrun") == "run")
+    }
+
+    @Test func selectionCopiesItsPlainText() throws {
+        let view = DictionaryTextView()
+        _ = view.show(translation: "chạy", word: word(alternatives: alternatives, definitions: definitions))
+        #expect(view.selectedPlainText == nil)
+
+        let string = view.string as NSString
+        let row = string.range(of: "đường chạy\tdanh từ\trun")
+        view.setSelectedRange(row)
+        #expect(view.selectedPlainText == "đường chạy danh từ run")
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("TransPopTests-\(UUID().uuidString)"))
+        #expect(view.writeSelection(to: pasteboard, types: [.string]))
+        #expect(pasteboard.string(forType: .string) == "đường chạy danh từ run")
+        // Plain text only: no fonts or colors (the pasteboard adds its own names for plain text).
+        #expect(pasteboard.types?.contains(.rtf) == false)
+        #expect(pasteboard.types?.contains(.rtfd) == false)
+
+        view.setSelectedRange(NSRange(location: 0, length: string.length))
+        #expect(view.selectedPlainText?.hasPrefix("chạy\n\nrun rən\n\nOther translations") == true)
+    }
 }

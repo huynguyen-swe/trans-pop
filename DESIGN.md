@@ -249,6 +249,17 @@ If the fallback engine was used, the popup looks the same; it is not announced. 
 - Speaker (dictionary view only): plays Google's voice from the unofficial `translate_tts` endpoint (`?ie=UTF-8&client=gtx&tl=<lang>&q=<word>`, no key or signature, an MP3 of a few KB, tested 2026-11-30), kept in memory only while it plays — no cache, nothing on disk. If Google can't be reached or answers anything but audio, the macOS system voice for the language reads it (`AVSpeechSynthesizer`, offline). Clicking again while loading or speaking stops.
 - Left out on purpose: tabs, star, share, frequency bars.
 - The dictionary data is fetched in the same request as the translation (no second round trip), so expanding is instant.
+- **Built from one AppKit text view** (`DictionaryText` builds the content, `DictionaryTextView` shows it; plan 8, 2026-12-10; before, a SwiftUI view whose texts each had their own selection, which `⌘C` couldn't read).
+  - One `NSTextView` (TextKit 2) holds the whole view, so a selection can run from the translation to the definitions, and `⌘C` reads `selectedRange()`.
+  - Copying (`⌘C`, right-click → Copy, drags) writes plain text only: the text as shown, the columns of a row and a bullet's gap as one space, no button characters, one blank line between blocks. Nothing selected: `⌘C` copies the translation.
+  - "Show less" and the speaker are real buttons placed over attachments that keep their space in the text (`frameForTextAttachment(at:)` after layout). AppKit's text view asks an attachment for a view provider but never showed its view: it drew a picture of the button that couldn't be clicked.
+  - Chips and dividers are layer-backed views under the text view's selection view, each a layer with a background color: a selected chip shows the selection. Drawn with the text (layout fragments), chips covered the selection; drawn in `draw(_:)`, expanding a shown popup took about 50 MB of graphics memory for a second.
+  - Chips stay text (selectable, copied with their row) and wrap between words; wrapped chip lines are 4 pt apart, as chips side by side.
+  - The I-beam shows only over lines of text; the padding, the gaps and the buttons keep the arrow.
+  - The view takes the popup's plain appearance (see "Panel implementation" → "Colors on the material").
+  - Accessibility: a text area labeled "Dictionary", with "Show less" ("Hide dictionary") and the speaker ("Play pronunciation of ‹word›") as its buttons. The labels are on the button cells, the elements VoiceOver reads.
+  - Measured in the Debug app on "run" (2026-12-10, against the SwiftUI view): expanding takes 22–31 ms the first time (33–51 ms before) and about 11 ms after (about 24 ms); memory grows about 4 MB while it is open (5 MB), 31.5 MB after 16 toggles (38 MB).
+  - The height is laid out from the top, in order: `usageBoundsForTextContainer` (or laying out from the end) gave estimated positions, 80 pt short for "run".
 
 Visual rules:
 
@@ -256,7 +267,7 @@ Visual rules:
 - Width: fits the text, max 320 pt, then wraps; height grows up to ~40% of the screen, then scrolls.
 - Text: system font 14 pt, line height ~1.5, label color; selectable. Follows light/dark mode automatically.
 - Placement: just below-right of the pointer; flips above / to the left when it would leave the screen.
-- Keyboard: `Esc` closes; `⌘C` copies the whole translation when nothing inside the popup is selected.
+- Keyboard: `Esc` closes; `⌘C` copies the text selected inside the popup (the dictionary view included), or the whole translation when nothing is selected.
 - Closing: click outside, `Esc`, or pressing the hotkey again with no new selection. No auto-dismiss timer.
 - Quick fade-in (~100 ms), no other animation.
 

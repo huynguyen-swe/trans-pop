@@ -319,6 +319,12 @@ final class PopupContentView: NSView {
         return fill(with: dictionaryText, size: CGSize(width: DictionaryTextView.width, height: height), maxHeight: maxHeight)
     }
 
+    /// The text selected in the expanded dictionary, as it is copied; nil when nothing is selected
+    /// or the dictionary isn't shown.
+    var dictionarySelectedText: String? {
+        dictionaryScroll.isHidden || dictionaryScroll.documentView !== dictionaryText ? nil : dictionaryText.selectedPlainText
+    }
+
     /// A SwiftUI view filling the popup, scrolling beyond `maxHeight`.
     private func applyHosted(_ view: AnyView, maxHeight: CGFloat) -> CGSize {
         dictionaryText.clear()

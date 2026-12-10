@@ -20,6 +20,7 @@ final class DictionaryTextView: NSTextView {
     private var textRects: [NSRect] = []
     private let collapseButton = DictionaryTextView.makeCollapseButton()
     private let speakButton = SpeakerButton()
+    private var decorationViews: [DecorationView] = []
 
     init() {
         let layoutManager = NSTextLayoutManager()
@@ -55,7 +56,8 @@ final class DictionaryTextView: NSTextView {
 
     /// Shows `word` under `translation` and returns the height the whole content needs.
     func show(translation: String, word: WordInfo) -> CGFloat {
-        speakButton.setAccessibilityLabel("Play pronunciation of \(word.source)")
+        // On the cell: it is the element VoiceOver reads (a label on the button view didn't reach it).
+        speakButton.cell?.setAccessibilityLabel("Play pronunciation of \(word.source)")
         let collapse = ButtonSpace(for: collapseButton, baselineOffset: NSFont.systemFont(ofSize: 12).descender)
         // Centered 4 pt above the baseline, as the button sat next to the word before.
         let speak = ButtonSpace(for: speakButton, baselineOffset: 4 - SpeakerButton.side / 2)
@@ -79,39 +81,68 @@ final class DictionaryTextView: NSTextView {
         place(speakButton, over: speak)
         textRects = measuredTextRects()
         window?.invalidateCursorRects(for: self)
-        needsDisplay = true
+        show(measuredDecorations())
         return height
+    }
+
+    // MARK: - Copying
+
+    /// The selected text as it is copied (`DictionaryText.plainText`), or nil when nothing is selected.
+    var selectedPlainText: String? {
+        let range = selectedRange()
+        guard range.length > 0, let storage = contentStorage.textStorage,
+              NSMaxRange(range) <= storage.length else { return nil }
+        let text = DictionaryText.plainText(storage.attributedSubstring(from: range).string)
+        return text.isEmpty ? nil : text
+    }
+
+    /// The text view's own Copy (right-click → Copy) and drags write the same plain text as ⌘C.
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let text = selectedPlainText else { return false }
+        pboard.clearContents()
+        return pboard.setString(text, forType: .string)
+    }
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    // MARK: - Accessibility
+
+    /// The buttons are subviews of the text, which a text view doesn't list to accessibility on its
+    /// own (VoiceOver found neither "Show less" nor the speaker).
+    override func accessibilityChildren() -> [Any]? {
+        let buttons: [Any] = [collapseButton, speakButton].filter { $0.superview === self }
+        // A button view is ignored by accessibility; its cell is the element VoiceOver reads.
+        return (super.accessibilityChildren() ?? []) + NSAccessibility.unignoredChildren(from: buttons)
     }
 
     // MARK: - Chips and dividers
 
-    /// Drawn here rather than by the text's layout fragments: this view draws under its selection
-    /// view, so a selected chip shows the selection, as other selected text does. (Drawn with the
-    /// text, chips covered the selection.)
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard let layoutManager = textLayoutManager else { return }
+    /// Chips and dividers are small layer-backed views at the bottom of this view's subviews, under
+    /// the selection view, so a selected chip shows the selection, as other selected text does.
+    /// They draw nothing: each is a layer with a background color (and corners). Tried first:
+    /// drawn with the text by layout fragments, chips covered the selection; drawn in a `draw(_:)`
+    /// (this view's or a view under it), expanding a shown popup took about 50 MB of graphics memory
+    /// for a second.
+    private func measuredDecorations() -> [Decoration] {
+        guard let layoutManager = textLayoutManager else { return [] }
         let origin = textContainerOrigin
+        var found: [Decoration] = []
         layoutManager.enumerateTextLayoutFragments(from: layoutManager.documentRange.location, options: []) { fragment in
-            let frame = fragment.layoutFragmentFrame.offsetBy(dx: origin.x, dy: origin.y)
-            if frame.minY > dirtyRect.maxY { return false }
-            if frame.maxY >= dirtyRect.minY, let paragraph = fragment.textElement as? NSTextParagraph {
-                drawDecorations(of: fragment, paragraph: paragraph.attributedString, at: frame.origin)
-            }
+            guard let paragraph = (fragment.textElement as? NSTextParagraph)?.attributedString, paragraph.length > 0 else { return true }
+            let fragmentOrigin = fragment.layoutFragmentFrame.origin.applying(CGAffineTransform(translationX: origin.x, y: origin.y))
+            found += Self.decorations(of: fragment, paragraph: paragraph, at: fragmentOrigin)
             return true
         }
+        return found
     }
 
-    private func drawDecorations(of fragment: NSTextLayoutFragment, paragraph: NSAttributedString, at origin: CGPoint) {
-        guard paragraph.length > 0 else { return }
+    private static func decorations(of fragment: NSTextLayoutFragment, paragraph: NSAttributedString, at origin: CGPoint) -> [Decoration] {
         if paragraph.attribute(DictionaryTextAttribute.divider, at: 0, effectiveRange: nil) != nil,
            let line = fragment.textLineFragments.first {
-            NSColor.separatorColor.setFill()
             let y = (origin.y + line.typographicBounds.midY - 0.5).rounded(.down)
-            NSRect(x: origin.x, y: y, width: Self.textWidth, height: 1).fill()
-            return
+            return [Decoration(kind: .divider, frame: NSRect(x: origin.x, y: y, width: textWidth, height: 1))]
         }
-        NSColor.quaternaryLabelColor.setFill()
+        var found: [Decoration] = []
         for line in fragment.textLineFragments {
             let string = line.attributedString
             let baseline = origin.y + line.typographicBounds.minY + line.glyphOrigin.y
@@ -122,14 +153,24 @@ final class DictionaryTextView: NSTextView {
                 // so the chip is measured back from its end (the gap's kerning comes after the gap).
                 let end = line.locationForCharacter(at: NSMaxRange(range)).x
                 let start = end - string.attributedSubstring(from: range).size().width
-                let rect = NSRect(
+                found.append(Decoration(kind: .chip, frame: NSRect(
                     x: origin.x + line.typographicBounds.minX + start - DictionaryText.chipPadding,
-                    y: baseline - font.ascender - Self.chipVerticalPadding,
+                    y: baseline - font.ascender - chipVerticalPadding,
                     width: end - start + DictionaryText.chipPadding * 2,
-                    height: font.ascender - font.descender + Self.chipVerticalPadding * 2
-                )
-                NSBezierPath(roundedRect: rect, xRadius: Self.chipCornerRadius, yRadius: Self.chipCornerRadius).fill()
+                    height: font.ascender - font.descender + chipVerticalPadding * 2
+                )))
             }
+        }
+        return found
+    }
+
+    /// Replaces the chip and divider views with `decorations`, under every other subview.
+    private func show(_ decorations: [Decoration]) {
+        decorationViews.forEach { $0.removeFromSuperview() }
+        decorationViews = decorations.map { DecorationView($0) }
+        let bottom = subviews.first
+        for view in decorationViews.reversed() {
+            addSubview(view, positioned: .below, relativeTo: bottom)
         }
     }
 
@@ -208,6 +249,7 @@ final class DictionaryTextView: NSTextView {
         contentStorage.textStorage?.setAttributedString(NSAttributedString())
         collapseButton.removeFromSuperview()
         speakButton.removeFromSuperview()
+        show([])
         textRects = []
     }
 
@@ -228,7 +270,7 @@ final class DictionaryTextView: NSTextView {
         ])
         button.image = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
-        button.setAccessibilityLabel("Hide dictionary")
+        button.cell?.setAccessibilityLabel("Hide dictionary")
         button.sizeToFit()
         // The chevron 4 pt after the title, as in the collapsed popup's "Dictionary" link; sized to fit,
         // the button put it at its right edge, further away.
@@ -277,4 +319,39 @@ nonisolated final class ButtonSpace: NSTextAttachment {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+private struct Decoration {
+    enum Kind { case chip, divider }
+    let kind: Kind
+    let frame: NSRect
+}
+
+/// One chip or divider: a layer with a background color, no drawing. The color is set again when
+/// light or dark mode changes (layer colors don't follow it on their own).
+private final class DecorationView: NSView {
+    private let kind: Decoration.Kind
+
+    init(_ decoration: Decoration) {
+        kind = decoration.kind
+        super.init(frame: decoration.frame)
+        wantsLayer = true
+        if kind == .chip {
+            layer?.cornerRadius = DictionaryTextView.chipCornerRadius
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        let color: NSColor = kind == .chip ? .quaternaryLabelColor : .separatorColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = color.cgColor
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
