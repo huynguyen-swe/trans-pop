@@ -32,17 +32,20 @@ struct SelectionPeekTests {
 /// Off the main actor: `peek(pid:within:)` blocks its caller up to the limit, which would hold up
 /// the other tests running on the main actor.
 nonisolated struct SelectionPeekLimitTests {
+    /// No clock: the slow check can't finish until the test lets it, after `peek` has returned, so
+    /// getting `.unknown` proves `peek` stopped waiting at its limit. (A 400 ms limit on the call
+    /// could run out on a busy CI runner.) If `peek` waited, the check ends after 10 s and the test
+    /// fails instead of hanging.
     @Test func aSlowCheckGivesUnknownWithinTheLimit() {
-        let clock = ContinuousClock()
-        let started = clock.now
         let stoppedGate = GateBox()
+        let release = DispatchSemaphore(value: 0)
         let peek = SelectedTextGrabber.peek(pid: 1, within: .milliseconds(150)) { _, gate in
             stoppedGate.gate = gate
-            Thread.sleep(forTimeInterval: 0.5)
+            _ = release.wait(timeout: .now() + 10)
             return .nothingSelected
         }
+        release.signal()
         #expect(peek == .unknown)
-        #expect(clock.now - started < .milliseconds(400))
         // Past the limit the check is told to stop: it makes no further Accessibility call.
         #expect(stoppedGate.gate?.isCancelled == true)
         #expect(stoppedGate.gate?.admit(AXUIElementCreateApplication(1)) == false)

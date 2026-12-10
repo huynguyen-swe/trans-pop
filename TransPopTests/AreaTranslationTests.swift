@@ -246,18 +246,24 @@ struct ModelWarmUpTests {
 
     @Test func timeoutStopsThePreparationAndAllowsARetry() async throws {
         let runs = Counter()
+        // The preparation would take a minute; the 100 ms timeout must end it long before. (A 2 s
+        // limit on a 10 s preparation ran out on a busy CI runner: 2.5 s.)
         let warmUp = ModelWarmUp(timeout: .milliseconds(100)) {
             await runs.increment()
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(60))
             return !Task.isCancelled
         }
         let clock = ContinuousClock()
         let started = clock.now
         await warmUp.waitUntilDone()
-        #expect(clock.now - started < .seconds(2))
+        #expect(clock.now - started < .seconds(30))
         #expect(await warmUp.state == .idle)
+        // A new read starts the preparation again; wait until it has (a fixed 30 ms could be too short).
         let retry = Task { await warmUp.waitUntilDone() }
-        try await Task.sleep(for: .milliseconds(30))
+        let deadline = clock.now + .seconds(10)
+        while await runs.value < 2, clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         retry.cancel()
         #expect(await runs.value == 2)
     }
