@@ -33,6 +33,8 @@ The landing page lives on the `landing` branch: an orphan branch (no shared hist
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -configuration Debug -derivedDataPath build/DerivedData build
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 
+# CI: .github/workflows/tests.yml runs the unit tests on every pull request (Xcode 27.2, ad hoc signing)
+
 # Release package (signed with the project's "TransPop Signing" certificate)
 scripts/make-dmg.sh
 

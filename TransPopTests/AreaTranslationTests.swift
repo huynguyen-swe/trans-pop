@@ -116,6 +116,7 @@ struct RecognitionLanguageTests {
 }
 
 /// Runs Vision on rendered text; the first run on a Mac can take several seconds while Vision prepares its model.
+@Suite(.disabled(if: VisionInTests.isOff, VisionInTests.reason))
 struct TextRecognizerTests {
     private static func render(_ text: String) -> CGImage {
         let attributed = NSAttributedString(string: text, attributes: [
@@ -261,9 +262,19 @@ struct ModelWarmUpTests {
         #expect(await runs.value == 2)
     }
 
-    @Test func sampleImageHasReadableText() async throws {
+    @Test(.disabled(if: VisionInTests.isOff, VisionInTests.reason))
+    func sampleImageHasReadableText() async throws {
         let image = try #require(ModelWarmUp.sampleImage())
         let documents = try await RecognizeDocumentsRequest().perform(on: image)
         #expect(documents.first?.document.text.transcript.contains("text recognition") == true)
     }
+}
+
+/// Tests that run Vision's text recognition can be turned off where it can't run: on GitHub's macOS
+/// runners (virtual Macs) Vision fails to build its model ("e5rt_e5_compiler_compile call failed")
+/// and every read throws. The CI workflow sets `TRANSPOP_TESTS_WITHOUT_VISION` (passed to the tests
+/// as `TEST_RUNNER_TRANSPOP_TESTS_WITHOUT_VISION`); on a Mac the tests always run.
+nonisolated enum VisionInTests {
+    static let isOff = ProcessInfo.processInfo.environment["TRANSPOP_TESTS_WITHOUT_VISION"] != nil
+    static let reason: Comment = "Vision's text recognition can't run here (TRANSPOP_TESTS_WITHOUT_VISION is set)"
 }

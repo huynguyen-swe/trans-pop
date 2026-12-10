@@ -65,7 +65,9 @@ struct SelectionTargetTests {
 struct WaitUntilTests {
     @Test func returnsAsSoonAsTheSelectionIsBack() async {
         var calls = 0
-        let matched = await SelectionReplacer.waitUntil(timeout: .milliseconds(500), interval: .milliseconds(5)) {
+        // The timeout is far longer than the 3 checks need, so a busy machine can't make it run out
+        // (500 ms did, on a CI runner); `calls == 3` shows it returned as soon as the check passed.
+        let matched = await SelectionReplacer.waitUntil(timeout: .seconds(10), interval: .milliseconds(5)) {
             calls += 1
             return calls >= 3
         }
