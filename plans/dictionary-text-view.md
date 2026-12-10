@@ -119,6 +119,8 @@ TransPop/Popup/
 
 - Status (2026-12-10): M2 built. `⌘C` copies `DictionaryText.plainText` of the selection (the translation when nothing is selected); the text view's own Copy and drags write the same plain text only. 3 new unit tests, 324 tests pass. Checked in the Debug app: a drag from the translation to the first gloss and ⌘C, then the text view's Copy, gave the same plain text and no RTF. Accessibility: the buttons weren't exposed (see "Accessibility" above), now they are, with their labels. Performance (Debug app, "run", 3 runs, against the SwiftUI view at 426237d): expanding 22–31 ms the first time (33–51 ms), median about 11 ms after (about 24 ms); memory +3.7 MB while open (+5 MB), 31.5 MB after 16 toggles (38 MB). The first M2 measurement found expanding a shown popup took about 50 MB of graphics memory for about 1.2 s: any view drawing in `draw(_:)` there (the text view, or a view under it) caused it. Chips and dividers are now layer-backed views with only a background color (and corners), under the selection view; no peak since. Checked by hand in the release build (2026-12-11): clicks with a real pointer on Show less and the speaker, the speaker's sound, and the I-beam only over text.
 
+- Shipped in 0.9 (2026-12-11).
+
 ## Left out
 
 - Rich text copying.
