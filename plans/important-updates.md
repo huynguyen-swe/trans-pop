@@ -35,7 +35,7 @@ The arrow shows while all of these hold:
 
 **Seen = the menu opened** (`menuWillOpen`), whether or not the user clicks the update item. The version is then stored as seen in `UserDefaults` (`updates.importantSeen`), so a relaunch doesn't bring the arrow back. A newer important version shows the arrow again, once.
 
-**Menu item:** same text and place as today, "Update to TransPop ‹version›…" above "Settings…". No "important" wording anywhere in the app (decided 2026-12-11).
+**Menu item:** same place as today, above "Settings…". Seen live, the plain "Update to TransPop ‹version›…" looked like one more action, so for every update (not only important ones) it became "TransPop ‹version› is available" with an "Update in Settings" chip on the right (AppKit's `NSMenuItemBadge`; decided 2026-12-11). No "important" wording anywhere in the app (decided 2026-12-11).
 
 ## The icon
 

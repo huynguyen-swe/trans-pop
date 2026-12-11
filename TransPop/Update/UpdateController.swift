@@ -305,11 +305,12 @@ final class UpdateController {
         case "translocated": knownUpdate = release; installAvailability = .translocated
         case "latest": lastCheck = now(); isUpToDate = true
         case "check-failed": activity = .checkFailed(UpdateCheckError.offline.reason)
-        // An important update for this version, found by an automatic check: the arrow on the menu bar icon.
+        // An important update for this version, found by an automatic check: the badge on the menu bar icon.
+        // The longest version there can be, to see that the menu item and its chip never crowd each other.
         case "important":
-            knownUpdate = Release(version: AppVersion("99.0")!, pageURL: Release.latestPageURL,
+            knownUpdate = Release(version: AppVersion("10.10.10.10")!, pageURL: Release.latestPageURL,
                                   diskImageURL: Release.latestPageURL, diskImageSize: 6_082_000,
-                                  importantBelow: AppVersion("99.0")!)
+                                  importantBelow: AppVersion("10.10.10.10")!)
         default: break
         }
     }

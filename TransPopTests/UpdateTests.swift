@@ -472,7 +472,8 @@ struct UpdateControllerTests {
     }
 
     @Test func theMenuItemNamesTheVersion() {
-        #expect(StatusMenuController.updateTitle(AppVersion("0.5")!) == "Update to TransPop 0.5…")
+        #expect(StatusMenuController.updateTitle(AppVersion("0.5")!) == "TransPop 0.5 is available")
+        #expect(StatusMenuController.updateChip == "Update in Settings")
     }
 }
 

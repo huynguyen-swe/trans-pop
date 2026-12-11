@@ -7,7 +7,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantAccessibilityItem = NSMenuItem()
     private let grantScreenRecordingItem = NSMenuItem()
     private let grantSeparator = NSMenuItem.separator()
-    /// "Update to TransPop ‹version›…", right above Settings, only while an update is known and not skipped.
+    /// "TransPop ‹version› is available" with an "Update in Settings" chip, right above Settings, only
+    /// while an update is known and not skipped.
     private let updateItem = NSMenuItem()
     /// "No text selected" above the actions, shown when the frontmost app has nothing selected
     /// (the selection items are dimmed then, as in the action menu).
@@ -87,8 +88,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     static func updateTitle(_ version: AppVersion) -> String {
-        "Update to TransPop \(version)…"
+        "TransPop \(version) is available"
     }
+
+    static let updateChip = "Update in Settings"
 
     // MARK: - Private
 
@@ -129,6 +132,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         updateItem.target = self
         updateItem.action = #selector(openUpdate)
         updateItem.isHidden = true
+        // A chip on the right says where the item leads and makes it stand out from the actions. AppKit's
+        // own menu item badge: the menu widens to fit the title and the chip, so they never overlap.
+        updateItem.badge = NSMenuItemBadge(string: Self.updateChip)
         menu.addItem(updateItem)
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
