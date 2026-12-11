@@ -43,6 +43,9 @@ final class UpdateController {
     /// The newest release found that is newer than this version; kept until installed, skipped or superseded.
     private(set) var knownUpdate: Release?
     private(set) var skippedVersion: AppVersion?
+    /// The important update whose arrow on the menu bar icon has been seen (the menu opened, or a manual
+    /// check found it in Settings). The arrow shows once per version.
+    private(set) var importantSeenVersion: AppVersion?
     private(set) var installAvailability: InstallAvailability
     /// Bumped to make Settings scroll to its Updates section.
     private(set) var revealRequest = 0
@@ -62,6 +65,20 @@ final class UpdateController {
         return knownUpdate
     }
 
+    /// The up arrow on the menu bar icon: the menu offers an update that the release notes mark important
+    /// for this version, automatic checks are on, and the arrow hasn't been seen for that version yet.
+    /// Nothing else appears: the menu item is the same as for any update (see `plans/important-updates.md`).
+    var showsImportantBadge: Bool {
+        guard automaticChecks, let update = menuUpdate, let importantBelow = update.importantBelow else { return false }
+        return currentVersion < importantBelow && update.version != importantSeenVersion
+    }
+
+    /// The menu opened: the arrow has done its job for this version.
+    func markImportantSeen() {
+        guard showsImportantBadge, let version = menuUpdate?.version else { return }
+        setImportantSeen(version)
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetcher: ReleaseFetching
     @ObservationIgnored private let now: () -> Date
@@ -70,6 +87,7 @@ final class UpdateController {
     @ObservationIgnored private var pendingCheck: Task<Void, Never>?
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastKeyRejectedCheck: Date?
 
     /// How long after launch or wake an automatic check waits, so it never competes with the user's first action.
     static let automaticCheckDelay: Duration = .seconds(60)
@@ -80,6 +98,8 @@ final class UpdateController {
         static let firstLaunch = "updates.firstLaunch"
         static let knownUpdate = "updates.known"
         static let skipped = "updates.skipped"
+        static let importantSeen = "updates.importantSeen"
+        static let lastKeyRejectedCheck = "updates.lastKeyRejectedCheck"
     }
 
     init(defaults: UserDefaults = .standard,
@@ -103,6 +123,8 @@ final class UpdateController {
             defaults.set(firstLaunch, forKey: Key.firstLaunch)
         }
         skippedVersion = defaults.string(forKey: Key.skipped).flatMap(AppVersion.init)
+        importantSeenVersion = defaults.string(forKey: Key.importantSeen).flatMap(AppVersion.init)
+        lastKeyRejectedCheck = defaults.object(forKey: Key.lastKeyRejectedCheck) as? Date
         knownUpdate = defaults.data(forKey: Key.knownUpdate).flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
         // Installed since (by Update Now or by hand): nothing to offer any more.
         if let knownUpdate, knownUpdate.version <= currentVersion { setKnownUpdate(nil) }
@@ -139,6 +161,28 @@ final class UpdateController {
         await check(manual: false)
     }
 
+    /// Whether Google rejecting the bundled key should start a check: automatic checks are on, the menu
+    /// offers no update yet, and no check ran for this reason in the last 7 days. The date is stored
+    /// because the Google engine's gtx week is in memory only: after every relaunch the first translation
+    /// is rejected again, and without it each launch would check (see `plans/important-updates.md`).
+    var isCheckAfterRejectedKeyDue: Bool {
+        guard automaticChecks, menuUpdate == nil else { return false }
+        guard let last = lastKeyRejectedCheck else { return true }
+        return UpdateSchedule.isDue(lastCheck: last, firstLaunch: last, now: now())
+    }
+
+    /// Google rejected the bundled key: the fix is a release with a new key, which may already be out,
+    /// so check now instead of waiting for the weekly check. It counts as an automatic check: it moves
+    /// the weekly schedule, says nothing when it fails, and an important update it finds gets the badge.
+    func checkAfterRejectedKey() async {
+        guard isCheckAfterRejectedKeyDue, !activity.isBusy else { return }
+        // Stored before the request, so a failed check doesn't run again at the next launch either.
+        lastKeyRejectedCheck = now()
+        defaults.set(lastKeyRejectedCheck, forKey: Key.lastKeyRejectedCheck)
+        pendingCheck?.cancel()
+        await check(manual: false)
+    }
+
     /// The Check for Updates button.
     func checkNow() {
         Task { await check(manual: true) }
@@ -164,6 +208,10 @@ final class UpdateController {
             isUpToDate = false
             // Skip This Version only hides it from automatic checks; the button shows it again.
             if manual || release.version != skippedVersion { setKnownUpdate(release) }
+            // A manual check runs in Settings, where the update is on screen: no arrow for it afterwards.
+            if manual, let importantBelow = release.importantBelow, currentVersion < importantBelow {
+                setImportantSeen(release.version)
+            }
         } else {
             isUpToDate = true
             setKnownUpdate(nil)
@@ -230,6 +278,11 @@ final class UpdateController {
         activity = .downloading(received: received, total: total > 0 ? total : knownUpdate?.diskImageSize ?? 0)
     }
 
+    private func setImportantSeen(_ version: AppVersion) {
+        importantSeenVersion = version
+        defaults.set(version.description, forKey: Key.importantSeen)
+    }
+
     private func setKnownUpdate(_ release: Release?) {
         knownUpdate = release
         if let release, let data = try? JSONEncoder().encode(release) {
@@ -252,6 +305,12 @@ final class UpdateController {
         case "translocated": knownUpdate = release; installAvailability = .translocated
         case "latest": lastCheck = now(); isUpToDate = true
         case "check-failed": activity = .checkFailed(UpdateCheckError.offline.reason)
+        // An important update for this version, found by an automatic check: the badge on the menu bar icon.
+        // The longest version there can be, to see that the menu item and its chip never crowd each other.
+        case "important":
+            knownUpdate = Release(version: AppVersion("10.10.10.10")!, pageURL: Release.latestPageURL,
+                                  diskImageURL: Release.latestPageURL, diskImageSize: 6_082_000,
+                                  importantBelow: AppVersion("10.10.10.10")!)
         default: break
         }
     }

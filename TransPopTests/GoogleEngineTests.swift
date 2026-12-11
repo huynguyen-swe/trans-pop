@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import TransPop
 
@@ -200,8 +201,9 @@ struct GoogleEngineTests {
     }
 
     private func engine(_ translatePa: StubEndpoint, _ gtx: StubEndpoint,
-                        state: GoogleEndpointState = GoogleEndpointState(), clock: TestClock = TestClock()) -> GoogleEngine {
-        GoogleEngine(translatePa: translatePa, gtx: gtx, state: state, now: { clock.date })
+                        state: GoogleEndpointState = GoogleEndpointState(), clock: TestClock = TestClock(),
+                        onKeyRejected: @escaping @Sendable () -> Void = {}) -> GoogleEngine {
+        GoogleEngine(translatePa: translatePa, gtx: gtx, state: state, now: { clock.date }, onKeyRejected: onKeyRejected)
     }
 
     @Test func translatePaAnswersWhenItWorks() async throws {
@@ -256,6 +258,38 @@ struct GoogleEngineTests {
         clock.date += 1
         _ = try await engine.translate("three", from: "auto", to: "vi")
         #expect(translatePa.calls == ["one", "three"])
+    }
+
+    /// The app checks for updates when the key is rejected: once, not on every translation of the gtx week.
+    @Test func aRejectedKeyIsReportedOncePerGtxWeek() async throws {
+        let clock = TestClock()
+        let reports = Mutex(0)
+        let engine = engine(failing(TranslatePaError.keyRejected), answering(.gtx), clock: clock,
+                            onKeyRejected: { reports.withLock { $0 += 1 } })
+        _ = try await engine.translate("one", from: "auto", to: "vi")
+        _ = try await engine.translate("two", from: "auto", to: "vi")
+        #expect(reports.withLock { $0 } == 1)
+        // After the week translate-pa is tried again; rejected again, it is reported again.
+        clock.date += GoogleEndpointState.gtxOnlyAfterRejectedKey
+        _ = try await engine.translate("three", from: "auto", to: "vi")
+        #expect(reports.withLock { $0 } == 2)
+    }
+
+    @Test func otherFailuresAreNotReportedAsARejectedKey() async throws {
+        let reports = Mutex(0)
+        let engine = engine(failing(TranslationError.httpStatus(500)), answering(.gtx),
+                            onKeyRejected: { reports.withLock { $0 += 1 } })
+        _ = try await engine.translate("one", from: "auto", to: "vi")
+        #expect(reports.withLock { $0 } == 0)
+    }
+
+    /// Requests in flight together can all be rejected; only the first starts the week.
+    @Test func onlyTheFirstOfSeveralRejectionsStartsTheWeek() {
+        let state = GoogleEndpointState()
+        let date = TestClock().date
+        #expect(state.keyRejected(at: date))
+        #expect(!state.keyRejected(at: date + 1))
+        #expect(!state.usesTranslatePa(at: date + 2))
     }
 
     @Test func capitalizedWordGetsPhoneticsFromTheSameEndpoint() async throws {

@@ -4,15 +4,15 @@ import Testing
 
 struct MenuBarIconTests {
     /// The icon drawn at 2x: one pixel per grid unit (36 × 32), top-left origin.
-    private func render() -> NSBitmapImageRep {
+    private func render(_ image: NSImage = MenuBarIcon.make()) -> NSBitmapImageRep {
         let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 36, pixelsHigh: 32,
+            bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * 2), pixelsHigh: 32,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        rep.size = MenuBarIcon.size
+        rep.size = image.size
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        MenuBarIcon.make().draw(in: NSRect(origin: .zero, size: MenuBarIcon.size))
+        image.draw(in: NSRect(origin: .zero, size: image.size))
         NSGraphicsContext.restoreGraphicsState()
         return rep
     }
@@ -46,6 +46,29 @@ struct MenuBarIconTests {
         let rep = render()
         #expect(alpha(rep, 16, 21) < 0.2) // the bar of 文
         #expect(alpha(rep, 20, 21) < 0.2)
+    }
+
+    @Test func theUpdateBadgeKeepsATemplateAndSaysSo() {
+        let image = MenuBarIcon.make(updateBadge: true)
+        #expect(image.isTemplate)
+        #expect(image.size == NSSize(width: 20, height: 16))
+        #expect(image.accessibilityDescription == "TransPop, update available")
+    }
+
+    /// The badge sits on the popup's top-right corner, in a notch with a thin gap around it: a solid
+    /// circle with the arrow cut out.
+    @Test func theBadgeSitsInANotchOnThePopupsCorner() {
+        let rep = render(MenuBarIcon.make(updateBadge: true))
+        #expect(alpha(rep, 27, 16) > 0.9) // the circle, left of the arrow
+        #expect(alpha(rep, 37, 16) > 0.9) // the circle, right of the arrow
+        #expect(alpha(rep, 31, 17) < 0.3) // the arrow's shaft, cut out
+        #expect(alpha(rep, 26, 21) < 0.05) // the notch: popup cut away around the circle
+        #expect(alpha(rep, 28, 29) > 0.9) // the popup below the notch stays solid
+        #expect(alpha(rep, 39, 1) < 0.05) // outside the circle
+        // The rest of the mark is unchanged.
+        #expect(alpha(rep, 17, 3) > 0.5)
+        #expect(alpha(rep, 16, 21) < 0.2)
+        #expect(alpha(rep, 8, 25) > 0.9)
     }
 
     @Test func leavesTheCornersClear() {

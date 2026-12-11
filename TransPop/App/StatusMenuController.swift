@@ -7,7 +7,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let grantAccessibilityItem = NSMenuItem()
     private let grantScreenRecordingItem = NSMenuItem()
     private let grantSeparator = NSMenuItem.separator()
-    /// "Update to TransPop ‹version›…", right above Settings, only while an update is known and not skipped.
+    /// "TransPop ‹version› is available" with an "Update in Settings" chip, right above Settings, only
+    /// while an update is known and not skipped.
     private let updateItem = NSMenuItem()
     /// "No text selected" above the actions, shown when the frontmost app has nothing selected
     /// (the selection items are dimmed then, as in the action menu).
@@ -18,16 +19,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let onSettings: () -> Void
     private let availableUpdate: () -> AppVersion?
     private let onUpdate: () -> Void
+    private let onOpen: () -> Void
     private let selectionState: () -> SelectionPeek
 
     init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void,
          availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void,
-         selectionState: @escaping () -> SelectionPeek) {
+         onOpen: @escaping () -> Void, selectionState: @escaping () -> SelectionPeek) {
         self.selectionState = selectionState
         self.onAction = onAction
         self.onSettings = onSettings
         self.availableUpdate = availableUpdate
         self.onUpdate = onUpdate
+        self.onOpen = onOpen
         super.init()
         configureButton()
         buildMenu()
@@ -50,7 +53,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// The up arrow for an important update (see `UpdateController.showsImportantBadge`).
+    func showUpdateBadge(_ shows: Bool) {
+        guard let button = statusItem.button else { return }
+        // Square like other icons normally; as wide as the image while the badge makes it wider.
+        statusItem.length = shows ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        button.image = MenuBarIcon.make(updateBadge: shows)
+        button.toolTip = shows ? "TransPop, update available" : "TransPop"
+    }
+
     // MARK: - NSMenuDelegate
+
+    func menuWillOpen(_ menu: NSMenu) {
+        onOpen()
+    }
 
     /// One item per missing permission, re-checked every time the menu opens. Screen Recording is
     /// only offered once "Translate screen area" has been used, so ⌥D-only users never see it.
@@ -72,8 +88,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     static func updateTitle(_ version: AppVersion) -> String {
-        "Update to TransPop \(version)…"
+        "TransPop \(version) is available"
     }
+
+    static let updateChip = "Update in Settings"
 
     // MARK: - Private
 
@@ -114,6 +132,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         updateItem.target = self
         updateItem.action = #selector(openUpdate)
         updateItem.isHidden = true
+        // A chip on the right says where the item leads and makes it stand out from the actions. AppKit's
+        // own menu item badge: the menu widens to fit the title and the chip, so they never overlap.
+        updateItem.badge = NSMenuItemBadge(string: Self.updateChip)
         menu.addItem(updateItem)
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")

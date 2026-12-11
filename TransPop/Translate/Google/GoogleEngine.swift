@@ -41,18 +41,25 @@ struct GoogleEngine: GoogleTranslating {
     private let gtx: GoogleEndpoint
     private let state: GoogleEndpointState
     private let now: @Sendable () -> Date
+    /// Called once when Google rejects the bundled key (not again during the gtx week that follows).
+    /// The app checks for updates then, since the fix is a release with a new key; this module doesn't
+    /// know about updates.
+    private let onKeyRejected: @Sendable () -> Void
 
-    init(client: HTTPClient = URLSessionHTTPClient(), timeout: TimeInterval = 6) {
+    init(client: HTTPClient = URLSessionHTTPClient(), timeout: TimeInterval = 6,
+         onKeyRejected: @escaping @Sendable () -> Void = {}) {
         self.init(translatePa: TranslatePaEndpoint(client: client, timeout: timeout),
-                  gtx: GtxEndpoint(client: client, timeout: timeout))
+                  gtx: GtxEndpoint(client: client, timeout: timeout), onKeyRejected: onKeyRejected)
     }
 
     init(translatePa: GoogleEndpoint, gtx: GoogleEndpoint,
-         state: GoogleEndpointState = GoogleEndpointState(), now: @escaping @Sendable () -> Date = Date.init) {
+         state: GoogleEndpointState = GoogleEndpointState(), now: @escaping @Sendable () -> Date = Date.init,
+         onKeyRejected: @escaping @Sendable () -> Void = {}) {
         self.translatePa = translatePa
         self.gtx = gtx
         self.state = state
         self.now = now
+        self.onKeyRejected = onKeyRejected
     }
 
     func translate(_ text: String, from: String, to: String) async throws -> Translation {
@@ -82,7 +89,8 @@ struct GoogleEngine: GoogleTranslating {
         case is CancellationError, TranslationError.offline, TranslationError.timedOut:
             throw error
         case TranslatePaError.keyRejected:
-            state.keyRejected(at: now())
+            // Requests in flight together may all be rejected; only the first one reports it.
+            if state.keyRejected(at: now()) { onKeyRejected() }
         default:
             break
         }
@@ -128,7 +136,13 @@ nonisolated final class GoogleEndpointState: Sendable {
         }
     }
 
-    func keyRejected(at date: Date) {
-        rejectedAt.withLock { $0 = date }
+    /// Starts the gtx week. True when this rejection started it, false when one already had.
+    @discardableResult
+    func keyRejected(at date: Date) -> Bool {
+        rejectedAt.withLock { rejectedAt in
+            guard rejectedAt == nil else { return false }
+            rejectedAt = date
+            return true
+        }
     }
 }

@@ -12,6 +12,7 @@ enum UpdateSelfTest {
                 [selftest] latest release \(release.version) (\(comparison) \(current))
                 [selftest] page \(release.pageURL.absoluteString)
                 [selftest] disk image \(release.diskImageURL.absoluteString), \(release.diskImageSize) bytes
+                [selftest] important below: \(release.importantBelow.map(String.init(describing:)) ?? "-")\(release.importantBelow.map { current < $0 ? " (important for \(current))" : "" } ?? "")
                 """)
         } catch {
             AppLog.print("[selftest] couldn't check: \(error.reason)")
