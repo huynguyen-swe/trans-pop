@@ -39,11 +39,10 @@ The arrow shows while all of these hold:
 
 ## The icon
 
-- `MenuBarIcon.make(updateBadge:)` draws the arrow into the same template image, so macOS still tints it for light, dark and highlighted menu bars, and it is sharp at every scale.
-- Where the arrow goes is decided in M1 with snapshots, checked live on light and dark menu bars. Two candidates:
-  - a small arrow beside the mark, with the image a few points wider only while the arrow shows (the status item widens);
-  - a small arrow over the top-right corner of the popup shape, cut out with a clear ring so it stays readable.
-- Accessibility: while the arrow shows, the image's `accessibilityDescription` and the button's tooltip are "TransPop, update available".
+- `MenuBarIcon.make(updateBadge:)` draws the badge into the same template image, so macOS still tints it for light, dark and highlighted menu bars, and it is sharp at every scale.
+- **Decided (2026-12-11, with the user, from snapshots and the live menu bar):** a solid 7 pt circle with an up arrow cut out of it, on the popup's top-right corner in the space right of the A, in a round notch cut out of the popup with a 0.75 pt gap around the circle. The icon is 20 pt wide while the badge shows (status item length variable), square as before otherwise.
+- Tried and dropped: an arrow beside the A or beside the popup (too easy to miss, "A↑" reads as "bigger text"); a separate circle beside the mark (the user wanted it on the logo); the notch on the popup's lower-right corner (it reached 文).
+- Accessibility: while the badge shows, the image's `accessibilityDescription` and the button's tooltip are "TransPop, update available".
 
 ## Check right after a rejected key
 
@@ -109,9 +108,9 @@ Unit tests:
 Self-tests:
 
 - `--selftest-menubar-icon [--update-badge] --snapshot <png>`.
-- `--selftest-update-check` also prints `importantBelow` and whether the arrow would show.
+- `--selftest-update-check` also prints `importantBelow`.
 
-Live check: a debug launch argument that pretends an important update is known, to see the arrow in the real menu bar, light and dark, and see it go away when the menu opens.
+Live check: `--selftest-important-badge` pretends an important update is known (throwaway settings), to see the badge in the real menu bar, light and dark, and see it go away when the menu opens.
 
 ## Release process
 
@@ -125,7 +124,7 @@ The release notes file the maintainer writes before `gh release create` is where
 
 ## Milestones
 
-- **M1: important updates.**
+- **M1: important updates.** Done 2026-12-11.
   - The marker in the notes, the importance rules and the seen state.
   - The icon with the arrow (placement chosen with the user from snapshots, checked live in light and dark).
   - Tests.
@@ -135,8 +134,8 @@ The release notes file the maintainer writes before `gh release create` is where
 
 ## Open questions
 
-1. Should the menu item say why it matters while the update is important? For example, "Important update: TransPop ‹version›…". Recommendation: keep today's text; the arrow already draws the eye, and the notes say what changed.
-2. Where the arrow goes (see "The icon"), decided in M1 from snapshots.
+1. Should the menu item say why it matters while the update is important? For example, "Important update: TransPop ‹version›…". Recommendation: keep today's text; the badge already draws the eye, and the notes say what changed. (Kept as is in M1.)
+2. ~~Where the arrow goes~~: decided in M1 (see "The icon").
 
 ## Left out
 

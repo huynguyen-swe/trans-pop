@@ -8,6 +8,10 @@ nonisolated struct Release: Codable, Equatable, Sendable {
     let diskImageURL: URL
     /// The disk image's size in bytes, as GitHub lists it; the download must match.
     let diskImageSize: Int64
+    /// Running versions below this one should treat the update as important: the menu bar icon shows an
+    /// arrow until the menu opens (see `ReleaseParser.importantBelow(in:)`). Nil for an ordinary release,
+    /// and for a release stored by a version that didn't read it.
+    var importantBelow: AppVersion? = nil
 
     static let repository = "huynguyen-swe/trans-pop"
     static let diskImageName = "TransPop.dmg"
@@ -47,6 +51,7 @@ nonisolated enum ReleaseParser {
         let html_url: String?
         let draft: Bool?
         let prerelease: Bool?
+        let body: String?
         let assets: [Asset]?
     }
 
@@ -68,7 +73,20 @@ nonisolated enum ReleaseParser {
               let size = asset.size, size > 0 else {
             throw .noDiskImage
         }
-        return Release(version: version, pageURL: page, diskImageURL: url, diskImageSize: size)
+        return Release(version: version, pageURL: page, diskImageURL: url, diskImageSize: size,
+                       importantBelow: importantBelow(in: release.body))
+    }
+
+    /// The hidden line in the release notes that marks a release important:
+    /// `<!-- transpop-important-below: 1.1 -->` means running versions below 1.1 should update. GitHub
+    /// doesn't render the comment. Later releases copy the line, so a version that missed the important
+    /// release still sees the mark on a newer one. With several lines the highest version wins; a missing
+    /// or malformed line means not important.
+    static func importantBelow(in body: String?) -> AppVersion? {
+        guard let body, body.contains("transpop-important-below") else { return nil }
+        return body.matches(of: /<!--\s*transpop-important-below:\s*(\S+?)\s*-->/)
+            .compactMap { AppVersion(String($0.output.1)) }
+            .max()
     }
 }
 

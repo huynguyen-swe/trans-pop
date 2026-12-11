@@ -9,23 +9,36 @@ enum MenuBarIcon {
     /// Point size of the icon in the menu bar.
     static let size = NSSize(width: 18, height: 16)
 
-    /// The drawing uses a 36 × 32 grid (2 units per point), top-left origin.
-    static func make() -> NSImage {
-        let image = NSImage(size: size, flipped: true) { _ in
+    /// With the important update badge: 2 pt wider, for the badge's right half.
+    static let sizeWithUpdateBadge = NSSize(width: 20, height: 16)
+
+    /// The drawing uses a 36 × 32 grid (2 units per point), top-left origin. With `updateBadge`, a solid
+    /// circle with an up arrow cut out of it sits on the popup's top-right corner, in a round notch cut
+    /// out of the popup with a thin gap around it: an important update is waiting in the menu (see
+    /// `UpdateController.showsImportantBadge`).
+    static func make(updateBadge: Bool = false) -> NSImage {
+        let image = NSImage(size: updateBadge ? sizeWithUpdateBadge : size, flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: size.width / 36, y: size.height / 32)
             NSColor.black.set()
 
             stroke(letterA(), width: 2.0)
             popup().fill()
+            if updateBadge {
+                context.setBlendMode(.clear)
+                circle(radius: badgeRadius + badgeGap).fill()
+                context.setBlendMode(.normal)
+                circle(radius: badgeRadius).fill()
+            }
 
-            // 文 is cut out of the popup, so the menu bar shows through it.
+            // 文 and the arrow are cut out, so the menu bar shows through them.
             context.setBlendMode(.clear)
             stroke(wen(), width: 1.9)
+            if updateBadge { stroke(arrow(), width: 1.8) }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "TransPop"
+        image.accessibilityDescription = updateBadge ? "TransPop, update available" : "TransPop"
         return image
     }
 
@@ -75,6 +88,31 @@ enum MenuBarIcon {
         path.curve(to: p(422, 776), controlPoint1: p(546, 724), controlPoint2: p(492, 756))
         path.move(to: p(456, 638))
         path.curve(to: p(604, 772), controlPoint1: p(498, 724), controlPoint2: p(548, 756))
+        return path
+    }
+
+    /// The badge: 7 pt across, centered on the popup's top-right corner (the popup spans 5…31 ×
+    /// 17.3…32), in the space right of the A, its right side 0.5 pt inside the wider image. The notch
+    /// around it (0.75 pt) leaves 文 and the A whole: about 1 pt from 文's top bar, 0.5 pt from the A's foot.
+    static let badgeCenter = NSPoint(x: 32, y: 16)
+    static let badgeRadius: CGFloat = 7
+    /// The ring cut out of the popup around the badge.
+    static let badgeGap: CGFloat = 1.5
+
+    private static func circle(radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(ovalIn: NSRect(x: badgeCenter.x - radius, y: badgeCenter.y - radius,
+                                    width: radius * 2, height: radius * 2))
+    }
+
+    /// The up arrow cut out of the badge: a shaft and a head, round caps like the A.
+    private static func arrow() -> NSBezierPath {
+        let x = badgeCenter.x, top = badgeCenter.y - 3.8, bottom = badgeCenter.y + 3.8, half: CGFloat = 2.8
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: x, y: bottom))
+        path.line(to: NSPoint(x: x, y: top))
+        path.move(to: NSPoint(x: x - half, y: top + half))
+        path.line(to: NSPoint(x: x, y: top))
+        path.line(to: NSPoint(x: x + half, y: top + half))
         return path
     }
 

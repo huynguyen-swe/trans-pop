@@ -30,7 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
-    private lazy var updater = UpdateController()
+    private lazy var updater = UpdateController(defaults: Self.updateDefaults)
+    private var importantBadgeTask: Task<Void, Never>?
+
+    /// Debug sample states of the updater keep their data apart from the real one.
+    private static var updateDefaults: UserDefaults {
+        #if DEBUG
+        if CommandLine.arguments.contains("--selftest-important-badge") {
+            return UserDefaults(suiteName: "TransPopSelfTest-\(UUID().uuidString)")!
+        }
+        #endif
+        return .standard
+    }
     private let areaSelection = RegionSelectionOverlay()
     private var currentTask: Task<Void, Never>?
 
@@ -46,10 +57,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onSettings: { [weak self] in self?.openSettings() },
             availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
             onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) },
+            onOpen: { [weak self] in self?.updater.markImportantSeen() },
             selectionState: { [textGrabber] in textGrabber.peek() }
         )
         self.statusMenu = statusMenu
         updater.start()
+        #if DEBUG
+        // `--selftest-important-badge` pretends an important update is known (the arrow on the menu bar
+        // icon, until the menu opens), with its own throwaway settings.
+        if CommandLine.arguments.contains("--selftest-important-badge") { updater.showSample("important") }
+        #endif
+        // The arrow follows the updater; it changes only when a check, the menu or Settings changes it.
+        importantBadgeTask = Task { [updater, weak statusMenu] in
+            for await shows in Observations({ updater.showsImportantBadge }) {
+                statusMenu?.showUpdateBadge(shows)
+            }
+        }
         // Closing the popup, for any reason, stops the work behind it: screen capture, text recognition
         // (Vision stops at once, even while preparing its model) and the translation request.
         popup.onClose = { [weak self] in
@@ -196,6 +219,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     settingsWindow.writeSnapshot(to: URL(fileURLWithPath: CommandLine.arguments[pathIndex + 1]))
                 }
             }
+        }
+        // `--selftest-menubar-icon [--update-badge] --snapshot <png>` saves the menu bar icon on a light
+        // and a dark menu bar, then quits.
+        if CommandLine.arguments.contains("--selftest-menubar-icon"), let path = Self.argument(after: "--snapshot") {
+            MenuBarIconSelfTest.writeSnapshot(updateBadge: CommandLine.arguments.contains("--update-badge"),
+                                              to: URL(fileURLWithPath: path))
+            exit(0)
         }
         // `--selftest-update-check` asks GitHub for the latest release and prints it with the comparison.
         if CommandLine.arguments.contains("--selftest-update-check") {

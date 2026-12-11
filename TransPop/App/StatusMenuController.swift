@@ -18,16 +18,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let onSettings: () -> Void
     private let availableUpdate: () -> AppVersion?
     private let onUpdate: () -> Void
+    private let onOpen: () -> Void
     private let selectionState: () -> SelectionPeek
 
     init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void,
          availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void,
-         selectionState: @escaping () -> SelectionPeek) {
+         onOpen: @escaping () -> Void, selectionState: @escaping () -> SelectionPeek) {
         self.selectionState = selectionState
         self.onAction = onAction
         self.onSettings = onSettings
         self.availableUpdate = availableUpdate
         self.onUpdate = onUpdate
+        self.onOpen = onOpen
         super.init()
         configureButton()
         buildMenu()
@@ -50,7 +52,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// The up arrow for an important update (see `UpdateController.showsImportantBadge`).
+    func showUpdateBadge(_ shows: Bool) {
+        guard let button = statusItem.button else { return }
+        // Square like other icons normally; as wide as the image while the badge makes it wider.
+        statusItem.length = shows ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        button.image = MenuBarIcon.make(updateBadge: shows)
+        button.toolTip = shows ? "TransPop, update available" : "TransPop"
+    }
+
     // MARK: - NSMenuDelegate
+
+    func menuWillOpen(_ menu: NSMenu) {
+        onOpen()
+    }
 
     /// One item per missing permission, re-checked every time the menu opens. Screen Recording is
     /// only offered once "Translate screen area" has been used, so ⌥D-only users never see it.

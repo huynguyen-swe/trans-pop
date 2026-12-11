@@ -43,6 +43,9 @@ final class UpdateController {
     /// The newest release found that is newer than this version; kept until installed, skipped or superseded.
     private(set) var knownUpdate: Release?
     private(set) var skippedVersion: AppVersion?
+    /// The important update whose arrow on the menu bar icon has been seen (the menu opened, or a manual
+    /// check found it in Settings). The arrow shows once per version.
+    private(set) var importantSeenVersion: AppVersion?
     private(set) var installAvailability: InstallAvailability
     /// Bumped to make Settings scroll to its Updates section.
     private(set) var revealRequest = 0
@@ -60,6 +63,20 @@ final class UpdateController {
     var menuUpdate: Release? {
         guard let knownUpdate, knownUpdate.version != skippedVersion else { return nil }
         return knownUpdate
+    }
+
+    /// The up arrow on the menu bar icon: the menu offers an update that the release notes mark important
+    /// for this version, automatic checks are on, and the arrow hasn't been seen for that version yet.
+    /// Nothing else appears: the menu item is the same as for any update (see `plans/important-updates.md`).
+    var showsImportantBadge: Bool {
+        guard automaticChecks, let update = menuUpdate, let importantBelow = update.importantBelow else { return false }
+        return currentVersion < importantBelow && update.version != importantSeenVersion
+    }
+
+    /// The menu opened: the arrow has done its job for this version.
+    func markImportantSeen() {
+        guard showsImportantBadge, let version = menuUpdate?.version else { return }
+        setImportantSeen(version)
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -80,6 +97,7 @@ final class UpdateController {
         static let firstLaunch = "updates.firstLaunch"
         static let knownUpdate = "updates.known"
         static let skipped = "updates.skipped"
+        static let importantSeen = "updates.importantSeen"
     }
 
     init(defaults: UserDefaults = .standard,
@@ -103,6 +121,7 @@ final class UpdateController {
             defaults.set(firstLaunch, forKey: Key.firstLaunch)
         }
         skippedVersion = defaults.string(forKey: Key.skipped).flatMap(AppVersion.init)
+        importantSeenVersion = defaults.string(forKey: Key.importantSeen).flatMap(AppVersion.init)
         knownUpdate = defaults.data(forKey: Key.knownUpdate).flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
         // Installed since (by Update Now or by hand): nothing to offer any more.
         if let knownUpdate, knownUpdate.version <= currentVersion { setKnownUpdate(nil) }
@@ -164,6 +183,10 @@ final class UpdateController {
             isUpToDate = false
             // Skip This Version only hides it from automatic checks; the button shows it again.
             if manual || release.version != skippedVersion { setKnownUpdate(release) }
+            // A manual check runs in Settings, where the update is on screen: no arrow for it afterwards.
+            if manual, let importantBelow = release.importantBelow, currentVersion < importantBelow {
+                setImportantSeen(release.version)
+            }
         } else {
             isUpToDate = true
             setKnownUpdate(nil)
@@ -230,6 +253,11 @@ final class UpdateController {
         activity = .downloading(received: received, total: total > 0 ? total : knownUpdate?.diskImageSize ?? 0)
     }
 
+    private func setImportantSeen(_ version: AppVersion) {
+        importantSeenVersion = version
+        defaults.set(version.description, forKey: Key.importantSeen)
+    }
+
     private func setKnownUpdate(_ release: Release?) {
         knownUpdate = release
         if let release, let data = try? JSONEncoder().encode(release) {
@@ -252,6 +280,11 @@ final class UpdateController {
         case "translocated": knownUpdate = release; installAvailability = .translocated
         case "latest": lastCheck = now(); isUpToDate = true
         case "check-failed": activity = .checkFailed(UpdateCheckError.offline.reason)
+        // An important update for this version, found by an automatic check: the arrow on the menu bar icon.
+        case "important":
+            knownUpdate = Release(version: AppVersion("99.0")!, pageURL: Release.latestPageURL,
+                                  diskImageURL: Release.latestPageURL, diskImageSize: 6_082_000,
+                                  importantBelow: AppVersion("99.0")!)
         default: break
         }
     }

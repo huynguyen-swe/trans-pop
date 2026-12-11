@@ -31,12 +31,12 @@ struct AppVersionTests {
 }
 
 struct ReleaseParserTests {
-    private func json(tag: String? = "v0.5", draft: Bool = false, prerelease: Bool = false,
+    private func json(tag: String? = "v0.5", draft: Bool = false, prerelease: Bool = false, body: String = #""Notes""#,
                       assets: String = #"[{"name":"TransPop.dmg","browser_download_url":"https://github.com/huynguyen-swe/trans-pop/releases/download/v0.5/TransPop.dmg","size":6082000}]"#) -> Data {
         let tagField = tag.map { #""tag_name":"\#($0)","# } ?? ""
         return Data("""
             {\(tagField)"html_url":"https://github.com/huynguyen-swe/trans-pop/releases/tag/v0.5",
-             "draft":\(draft),"prerelease":\(prerelease),"body":"Notes","assets":\(assets)}
+             "draft":\(draft),"prerelease":\(prerelease),"body":\(body),"assets":\(assets)}
             """.utf8)
     }
 
@@ -70,6 +70,59 @@ struct ReleaseParserTests {
 
     @Test func notJSONIsUnreadable() {
         #expect(throws: UpdateCheckError.unreadable) { try ReleaseParser.parse(Data("<html>".utf8)) }
+    }
+
+    @Test func anOrdinaryReleaseIsNotImportant() throws {
+        #expect(try ReleaseParser.parse(json()).importantBelow == nil)
+        #expect(try ReleaseParser.parse(json(body: "null")).importantBelow == nil)
+        #expect(try ReleaseParser.parse(json(body: "\"\"")).importantBelow == nil)
+    }
+
+    @Test func readsTheImportantLineFromTheNotes() throws {
+        // The JSON string GitHub sends: escaped line breaks inside quotes.
+        let body = ###""## What's new\r\n\r\n- A new key for Google.\r\n\r\n<!-- transpop-important-below: 1.1 -->\r\n""###
+        #expect(try ReleaseParser.parse(json(body: body)).importantBelow == AppVersion("1.1"))
+    }
+
+    @Test func theImportantLineIsForgivingAboutSpacesOnly() {
+        #expect(ReleaseParser.importantBelow(in: "<!--transpop-important-below:1.1-->") == AppVersion("1.1"))
+        #expect(ReleaseParser.importantBelow(in: "<!--   transpop-important-below:   v1.0.2   -->") == AppVersion("1.0.2"))
+        #expect(ReleaseParser.importantBelow(in: "<!-- transpop-important-below:\n1.1 -->") == AppVersion("1.1"))
+    }
+
+    @Test func aMalformedImportantLineIsNotImportant() {
+        for body in [
+            "transpop-important-below: 1.1", // not a comment: it would show on the release page
+            "<!-- transpop-important-below: -->",
+            "<!-- transpop-important-below: soon -->",
+            "<!-- transpop-important-below: 1.1-beta -->",
+            "<!-- transpop-important-below 1.1 -->",
+            "<!-- important-below: 1.1 -->",
+            "<!-- transpop-important-below: 1.1",
+        ] {
+            #expect(ReleaseParser.importantBelow(in: body) == nil, "\(body)")
+        }
+    }
+
+    @Test func withSeveralImportantLinesTheHighestWins() {
+        let body = """
+            <!-- transpop-important-below: 1.1 -->
+            <!-- transpop-important-below: 1.3 -->
+            <!-- transpop-important-below: nonsense -->
+            <!-- transpop-important-below: 1.2 -->
+            """
+        #expect(ReleaseParser.importantBelow(in: body) == AppVersion("1.3"))
+    }
+
+    /// A known update stored by 0.9, before releases had `importantBelow`, still reads.
+    @Test func aReleaseStoredWithoutTheImportantFieldStillDecodes() throws {
+        let stored = Data(#"{"version":"0.9","pageURL":"https://github.com/x/y/releases/tag/v0.9","diskImageURL":"https://github.com/x/y/releases/download/v0.9/TransPop.dmg","diskImageSize":100}"#.utf8)
+        let release = try JSONDecoder().decode(Release.self, from: stored)
+        #expect(release.version == AppVersion("0.9"))
+        #expect(release.importantBelow == nil)
+        let important = Release(version: release.version, pageURL: release.pageURL, diskImageURL: release.diskImageURL,
+                                diskImageSize: 100, importantBelow: AppVersion("0.9"))
+        #expect(try JSONDecoder().decode(Release.self, from: JSONEncoder().encode(important)) == important)
     }
 }
 
@@ -115,10 +168,10 @@ struct UpdateControllerTests {
     private let day: TimeInterval = 24 * 60 * 60
     private let launch = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private static func release(_ version: String) -> Release {
+    private static func release(_ version: String, importantBelow: String? = nil) -> Release {
         Release(version: AppVersion(version)!, pageURL: URL(string: "https://github.com/x/y/releases/tag/v\(version)")!,
                 diskImageURL: URL(string: "https://github.com/x/y/releases/download/v\(version)/TransPop.dmg")!,
-                diskImageSize: 100)
+                diskImageSize: 100, importantBelow: importantBelow.flatMap(AppVersion.init))
     }
 
     private final class Clock { var now: Date; init(_ now: Date) { self.now = now } }
@@ -254,6 +307,107 @@ struct UpdateControllerTests {
         clock.now += 8 * day
         await controller.runAutomaticCheckIfDue()
         #expect(controller.menuUpdate?.version == AppVersion("0.6"))
+    }
+
+    // MARK: Important updates
+
+    /// An automatic check a week after the first launch, the way the arrow usually appears.
+    private func automaticCheck(_ controller: UpdateController, _ clock: Clock) async {
+        clock.now += 8 * day
+        await controller.runAutomaticCheckIfDue()
+    }
+
+    @Test func anImportantUpdateFoundAutomaticallyShowsTheArrowUntilTheMenuOpens() async {
+        let fetcher = FakeFetcher(.success(Self.release("0.5", importantBelow: "0.5")))
+        let clock = Clock(launch)
+        let (controller, defaults) = makeController(fetcher: fetcher, clock: clock)
+        #expect(!controller.showsImportantBadge)
+        await automaticCheck(controller, clock)
+        #expect(controller.showsImportantBadge)
+        controller.markImportantSeen()
+        #expect(!controller.showsImportantBadge)
+        #expect(controller.menuUpdate?.version == AppVersion("0.5")) // the menu item stays
+        // Once per version: not again after a relaunch or another check.
+        let (relaunched, _) = makeController(fetcher: fetcher, clock: clock, defaults: defaults)
+        #expect(!relaunched.showsImportantBadge)
+        await automaticCheck(relaunched, clock)
+        #expect(!relaunched.showsImportantBadge)
+    }
+
+    @Test func anOrdinaryUpdateShowsNoArrow() async {
+        let clock = Clock(launch)
+        let (controller, _) = makeController(fetcher: FakeFetcher(.success(Self.release("0.5"))), clock: clock)
+        await automaticCheck(controller, clock)
+        #expect(controller.menuUpdate != nil)
+        #expect(!controller.showsImportantBadge)
+    }
+
+    /// `importantBelow` names who needs the update: versions below it.
+    @Test func theArrowIsOnlyForVersionsBelowTheMark() async {
+        for (current, shows) in [("0.4.1", true), ("0.4.9", true), ("0.5", false), ("0.5.1", false)] {
+            let clock = Clock(launch)
+            let fetcher = FakeFetcher(.success(Self.release("0.6", importantBelow: "0.5")))
+            let (controller, _) = makeController(fetcher: fetcher, clock: clock, current: current)
+            await automaticCheck(controller, clock)
+            #expect(controller.menuUpdate?.version == AppVersion("0.6"))
+            #expect(controller.showsImportantBadge == shows, "running \(current)")
+        }
+    }
+
+    /// The case the version in the mark is for: the important release (0.5) was superseded by an ordinary
+    /// one (0.6) before this Mac checked; 0.6 carries the line, so 0.4.1 still gets the arrow.
+    @Test func aLaterReleaseCarryingTheMarkStillShowsTheArrow() async {
+        let clock = Clock(launch)
+        let fetcher = FakeFetcher(.success(Self.release("0.6", importantBelow: "0.5")))
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        await automaticCheck(controller, clock)
+        #expect(controller.showsImportantBadge)
+    }
+
+    @Test func aNewerImportantVersionShowsTheArrowAgain() async {
+        let clock = Clock(launch)
+        let fetcher = FakeFetcher(.success(Self.release("0.5", importantBelow: "0.5")))
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        await automaticCheck(controller, clock)
+        controller.markImportantSeen()
+        // A newer release that only carries the old mark: seen already counts per version, so it shows once more.
+        fetcher.answer(.success(Self.release("0.6", importantBelow: "0.6")))
+        await automaticCheck(controller, clock)
+        #expect(controller.showsImportantBadge)
+    }
+
+    @Test func aManualCheckCountsAsSeen() async {
+        let clock = Clock(launch)
+        let fetcher = FakeFetcher(.success(Self.release("0.5", importantBelow: "0.5")))
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        await controller.check(manual: true)
+        #expect(controller.menuUpdate?.version == AppVersion("0.5"))
+        #expect(!controller.showsImportantBadge)
+        await automaticCheck(controller, clock)
+        #expect(!controller.showsImportantBadge)
+    }
+
+    @Test func noArrowWhileAutomaticChecksAreOffOrTheVersionIsSkipped() async {
+        let clock = Clock(launch)
+        let fetcher = FakeFetcher(.success(Self.release("0.5", importantBelow: "0.5")))
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        await automaticCheck(controller, clock)
+        controller.automaticChecks = false
+        #expect(!controller.showsImportantBadge)
+        controller.automaticChecks = true
+        #expect(controller.showsImportantBadge)
+        controller.skipKnownUpdate()
+        #expect(!controller.showsImportantBadge)
+    }
+
+    @Test func openingTheMenuWithoutAnArrowRecordsNothing() async {
+        let clock = Clock(launch)
+        let fetcher = FakeFetcher(.success(Self.release("0.5")))
+        let (controller, defaults) = makeController(fetcher: fetcher, clock: clock)
+        await automaticCheck(controller, clock)
+        controller.markImportantSeen()
+        #expect(controller.importantSeenVersion == nil)
+        #expect(defaults.string(forKey: "updates.importantSeen") == nil)
     }
 
     @Test func theMenuItemNamesTheVersion() {
