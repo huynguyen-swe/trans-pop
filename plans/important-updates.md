@@ -131,6 +131,7 @@ The release notes file the maintainer writes before `gh release create` is where
 - **M2: check after a rejected key.** Done 2026-12-11.
   - The callback from `GoogleEngine`, the check with its 7-day limit, tests.
   - `DESIGN.md` (sections "10. Updates" and "Google `translate-pa` endpoint") updated; this plan marked done once shipped.
+- Shipped in 1.0 (2026-12-11).
 
 ## Open questions
 
@@ -141,6 +142,6 @@ None left.
 
 ## Left out
 
-- Notifications, alerts or a window for important updates: the arrow is the only signal, so nothing interrupts work.
+- Notifications, alerts or a window for important updates: the badge is the only signal, so nothing interrupts work.
 - Installing important updates without Update Now.
 - Reading the key at runtime so a rejected key fixes itself without a release: decided against in plan 7 (still recorded there as "Future work").
