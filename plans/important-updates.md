@@ -35,7 +35,7 @@ The arrow shows while all of these hold:
 
 **Seen = the menu opened** (`menuWillOpen`), whether or not the user clicks the update item. The version is then stored as seen in `UserDefaults` (`updates.importantSeen`), so a relaunch doesn't bring the arrow back. A newer important version shows the arrow again, once.
 
-**Menu item:** same text and place as today, "Update to TransPop ‹version›…" above "Settings…". (Open question 1.)
+**Menu item:** same text and place as today, "Update to TransPop ‹version›…" above "Settings…". No "important" wording anywhere in the app (decided 2026-12-11).
 
 ## The icon
 
@@ -134,8 +134,10 @@ The release notes file the maintainer writes before `gh release create` is where
 
 ## Open questions
 
-1. Should the menu item say why it matters while the update is important? For example, "Important update: TransPop ‹version›…". Recommendation: keep today's text; the badge already draws the eye, and the notes say what changed. (Kept as is in M1.)
-2. ~~Where the arrow goes~~: decided in M1 (see "The icon").
+None left.
+
+- ~~Should the menu item say the update is important?~~ **No** (decided 2026-12-11, the user's call): the word "important" shows nowhere in the app, neither in the menu item nor in Settings. The badge is the only difference; the release notes say what changed.
+- ~~Where the arrow goes~~: decided in M1 (see "The icon").
 
 ## Left out
 
