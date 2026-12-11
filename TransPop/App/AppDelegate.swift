@@ -17,7 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings()
     private var statusMenu: StatusMenuController?
     private let textGrabber: TextGrabber = SelectedTextGrabber()
-    private let translator = GoogleEngine()
+    /// When Google rejects the bundled key, a release with a new key may be out: check for it.
+    private lazy var translator = GoogleEngine(onKeyRejected: { [weak self] in
+        Task { @MainActor in await self?.updater.checkAfterRejectedKey() }
+    })
     private let apple = AppleTranslator()
     private lazy var service = TranslationService(google: translator, apple: apple)
     private lazy var grammarFix = GrammarFixService(customRewriter: { [settings] in Self.customRewriter(settings) })

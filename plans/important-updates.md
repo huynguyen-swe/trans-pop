@@ -128,7 +128,7 @@ The release notes file the maintainer writes before `gh release create` is where
   - The marker in the notes, the importance rules and the seen state.
   - The icon with the arrow (placement chosen with the user from snapshots, checked live in light and dark).
   - Tests.
-- **M2: check after a rejected key.**
+- **M2: check after a rejected key.** Done 2026-12-11.
   - The callback from `GoogleEngine`, the check with its 7-day limit, tests.
   - `DESIGN.md` (sections "10. Updates" and "Google `translate-pa` endpoint") updated; this plan marked done once shipped.
 

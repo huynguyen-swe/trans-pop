@@ -87,6 +87,7 @@ final class UpdateController {
     @ObservationIgnored private var pendingCheck: Task<Void, Never>?
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastKeyRejectedCheck: Date?
 
     /// How long after launch or wake an automatic check waits, so it never competes with the user's first action.
     static let automaticCheckDelay: Duration = .seconds(60)
@@ -98,6 +99,7 @@ final class UpdateController {
         static let knownUpdate = "updates.known"
         static let skipped = "updates.skipped"
         static let importantSeen = "updates.importantSeen"
+        static let lastKeyRejectedCheck = "updates.lastKeyRejectedCheck"
     }
 
     init(defaults: UserDefaults = .standard,
@@ -122,6 +124,7 @@ final class UpdateController {
         }
         skippedVersion = defaults.string(forKey: Key.skipped).flatMap(AppVersion.init)
         importantSeenVersion = defaults.string(forKey: Key.importantSeen).flatMap(AppVersion.init)
+        lastKeyRejectedCheck = defaults.object(forKey: Key.lastKeyRejectedCheck) as? Date
         knownUpdate = defaults.data(forKey: Key.knownUpdate).flatMap { try? JSONDecoder().decode(Release.self, from: $0) }
         // Installed since (by Update Now or by hand): nothing to offer any more.
         if let knownUpdate, knownUpdate.version <= currentVersion { setKnownUpdate(nil) }
@@ -155,6 +158,28 @@ final class UpdateController {
 
     func runAutomaticCheckIfDue() async {
         guard isAutomaticCheckDue, !activity.isBusy else { return }
+        await check(manual: false)
+    }
+
+    /// Whether Google rejecting the bundled key should start a check: automatic checks are on, the menu
+    /// offers no update yet, and no check ran for this reason in the last 7 days. The date is stored
+    /// because the Google engine's gtx week is in memory only: after every relaunch the first translation
+    /// is rejected again, and without it each launch would check (see `plans/important-updates.md`).
+    var isCheckAfterRejectedKeyDue: Bool {
+        guard automaticChecks, menuUpdate == nil else { return false }
+        guard let last = lastKeyRejectedCheck else { return true }
+        return UpdateSchedule.isDue(lastCheck: last, firstLaunch: last, now: now())
+    }
+
+    /// Google rejected the bundled key: the fix is a release with a new key, which may already be out,
+    /// so check now instead of waiting for the weekly check. It counts as an automatic check: it moves
+    /// the weekly schedule, says nothing when it fails, and an important update it finds gets the badge.
+    func checkAfterRejectedKey() async {
+        guard isCheckAfterRejectedKeyDue, !activity.isBusy else { return }
+        // Stored before the request, so a failed check doesn't run again at the next launch either.
+        lastKeyRejectedCheck = now()
+        defaults.set(lastKeyRejectedCheck, forKey: Key.lastKeyRejectedCheck)
+        pendingCheck?.cancel()
         await check(manual: false)
     }
 

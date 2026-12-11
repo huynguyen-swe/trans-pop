@@ -410,6 +410,67 @@ struct UpdateControllerTests {
         #expect(defaults.string(forKey: "updates.importantSeen") == nil)
     }
 
+    // MARK: Check after a rejected Google key
+
+    @Test func aRejectedKeyChecksRightAwayEvenBeforeTheFirstWeek() async {
+        let fetcher = FakeFetcher(.success(Self.release("0.5", importantBelow: "0.5")))
+        let clock = Clock(launch)
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        clock.now += day
+        await controller.checkAfterRejectedKey()
+        #expect(fetcher.requests == 1)
+        #expect(controller.showsImportantBadge) // an automatic check: the badge shows
+        // It moves the weekly schedule too.
+        #expect(controller.lastCheck == clock.now)
+        #expect(!controller.isAutomaticCheckDue)
+    }
+
+    /// The Google engine's gtx week is in memory only, so each relaunch is rejected again; the stored
+    /// date keeps it to one check a week.
+    @Test func aRejectedKeyChecksAtMostOnceAWeekAcrossRelaunches() async {
+        let fetcher = FakeFetcher(.success(Self.release("0.4.1")))
+        let clock = Clock(launch)
+        let (controller, defaults) = makeController(fetcher: fetcher, clock: clock)
+        await controller.checkAfterRejectedKey()
+        #expect(fetcher.requests == 1)
+
+        clock.now += day
+        let (relaunched, _) = makeController(fetcher: fetcher, clock: clock, defaults: defaults)
+        await relaunched.checkAfterRejectedKey()
+        #expect(fetcher.requests == 1)
+
+        clock.now += 6 * day
+        await relaunched.checkAfterRejectedKey()
+        #expect(fetcher.requests == 2)
+    }
+
+    /// Stored before the request: an offline Mac doesn't retry on every launch either.
+    @Test func aFailedCheckAfterARejectedKeyWaitsAWeekToo() async {
+        let fetcher = FakeFetcher(.failure(.offline))
+        let clock = Clock(launch)
+        let (controller, defaults) = makeController(fetcher: fetcher, clock: clock)
+        await controller.checkAfterRejectedKey()
+        #expect(controller.activity == .idle) // quiet, like any automatic check
+        let (relaunched, _) = makeController(fetcher: fetcher, clock: clock, defaults: defaults)
+        await relaunched.checkAfterRejectedKey()
+        #expect(fetcher.requests == 1)
+    }
+
+    @Test func noCheckAfterARejectedKeyWhenTurnedOffOrAnUpdateIsInTheMenu() async {
+        let fetcher = FakeFetcher(.success(Self.release("0.5")))
+        let clock = Clock(launch)
+        let (controller, _) = makeController(fetcher: fetcher, clock: clock)
+        controller.automaticChecks = false
+        await controller.checkAfterRejectedKey()
+        #expect(fetcher.requests == 0)
+
+        controller.automaticChecks = true
+        await controller.check(manual: true)
+        #expect(controller.menuUpdate != nil)
+        await controller.checkAfterRejectedKey()
+        #expect(fetcher.requests == 1)
+    }
+
     @Test func theMenuItemNamesTheVersion() {
         #expect(StatusMenuController.updateTitle(AppVersion("0.5")!) == "Update to TransPop 0.5…")
     }
