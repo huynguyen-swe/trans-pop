@@ -4,7 +4,10 @@ import AppKit
 /// dark mode, like video subtitles. Anchored at its top-left corner: it starts over the area, as wide
 /// as it, and grows down with the text. Dragging inside moves it; dragging its left or right side
 /// changes its width. Hidden while the area has no text. Hovering shows a move or width sign under
-/// the pointer; the real pointer changes only during a drag (see `LiveAreaFrame`, `LiveDragFocus`).
+/// the pointer, or ↔ centered on the side; the real pointer changes only during a drag (see
+/// `LiveAreaFrame`, `LiveDragFocus`). The window is `LiveAreaGeometry.boxMargin` larger than the box
+/// on every side, transparent, so a sign on the side fits; clicks there pass through, except a thin
+/// strip outside each side (`boxEdgeWidth`) that resizes, filled almost transparent like the frame's band.
 final class LiveTranslationBox {
     private let panel: LiveOverlayPanel
     private let view: BoxView
@@ -31,6 +34,12 @@ final class LiveTranslationBox {
 
     var isVisible: Bool { panel.isVisible }
 
+    /// Called with the pointer's screen position as it moves over the box or leaves it.
+    var onPointerMoved: ((CGPoint) -> Void)? {
+        get { view.onPointerMoved }
+        set { view.onPointerMoved = newValue }
+    }
+
     /// Shows `text` at `fontSize` (clamped to the limits), below the frame window when they overlap.
     /// - Parameters:
     ///   - original: Shown above the text, in gray ("Translation and original").
@@ -49,6 +58,12 @@ final class LiveTranslationBox {
         panel.orderOut(nil)
     }
 
+    /// Puts the box right below `window` again (above the dark fill, which may have been ordered there).
+    func order(below window: Int) {
+        guard panel.isVisible else { return }
+        panel.order(.below, relativeTo: window)
+    }
+
     func close() {
         panel.orderOut(nil)
         panel.close()
@@ -57,8 +72,9 @@ final class LiveTranslationBox {
     fileprivate func layout() {
         let screen = (NSScreen.screens.first { $0.frame.contains(anchor) } ?? NSScreen.main)?.frame ?? .infinite
         let height = view.textHeight(forWidth: width - Self.padding.width * 2) + Self.padding.height * 2
-        panel.setFrame(LiveAreaGeometry.boxFrame(anchor: anchor, width: width, height: height.rounded(.up), screen: screen),
-                       display: true)
+        let box = LiveAreaGeometry.boxFrame(anchor: anchor, width: width, height: height.rounded(.up), screen: screen)
+        let margin = LiveAreaGeometry.boxMargin
+        panel.setFrame(box.insetBy(dx: -margin, dy: -margin), display: true)
     }
 
     fileprivate func move(to newAnchor: CGPoint) {
@@ -80,6 +96,7 @@ final class LiveTranslationBox {
 
 private final class BoxView: NSView {
     weak var box: LiveTranslationBox?
+    var onPointerMoved: ((CGPoint) -> Void)?
     var text = "" { didSet { needsDisplay = true } }
     var original: String? { didSet { needsDisplay = true } }
     var fontSize = LiveTranslationBox.minimumFontSize { didSet { needsDisplay = true } }
@@ -92,6 +109,16 @@ private final class BoxView: NSView {
     private var focus: NSRunningApplication?
 
     override var isFlipped: Bool { true }
+
+    /// The box itself in this view: the window has a transparent margin around it.
+    private var boxRect: CGRect {
+        bounds.insetBy(dx: LiveAreaGeometry.boxMargin, dy: LiveAreaGeometry.boxMargin)
+    }
+
+    /// The box in screen coordinates.
+    private var boxOnScreen: CGRect? {
+        window.map { $0.frame.insetBy(dx: LiveAreaGeometry.boxMargin, dy: LiveAreaGeometry.boxMargin) }
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     static let gray = NSColor(white: 1, alpha: 0.6)
@@ -130,29 +157,30 @@ private final class BoxView: NSView {
             .max()?.rounded(.up) ?? 0
     }
 
+    /// The part of each side's resize strip outside the box: almost transparent, so it takes the mouse
+    /// (see `LiveAreaFrame.grabColor`).
+    static let grabColor = NSColor(white: 0, alpha: 0.02)
+
     override func draw(_ dirtyRect: NSRect) {
+        let box = boxRect
+        let half = LiveAreaGeometry.boxEdgeWidth / 2
+        Self.grabColor.setFill()
+        NSRect(x: box.minX - half, y: box.minY, width: half, height: box.height).fill()
+        NSRect(x: box.maxX, y: box.minY, width: half, height: box.height).fill()
         LiveTranslationBox.background.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: LiveTranslationBox.cornerRadius, yRadius: LiveTranslationBox.cornerRadius).fill()
+        NSBezierPath(roundedRect: box, xRadius: LiveTranslationBox.cornerRadius, yRadius: LiveTranslationBox.cornerRadius).fill()
         let padding = LiveTranslationBox.padding
         content
-            .draw(with: bounds.insetBy(dx: padding.width, dy: padding.height), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            .draw(with: box.insetBy(dx: padding.width, dy: padding.height), options: [.usesLineFragmentOrigin, .usesFontLeading])
         drawHoverHint()
     }
 
     private func drawHoverHint() {
-        guard let hover, let window else { return }
-        let image: NSImage
-        switch hover.zone {
-        case .leftEdge, .rightEdge: image = LiveCursors.widthHint
-        case .inside: image = LiveCursors.moveHint
-        case .none: return
-        }
+        guard let hover, let window, let box = boxOnScreen,
+              let screenCenter = LiveAreaGeometry.boxHintCenter(for: hover.zone, pointer: hover.point, box: box) else { return }
+        let image = hover.zone == .inside ? LiveCursors.moveHint : LiveCursors.widthHint
         // Flipped view: y grows down from the window's top.
-        let pointer = CGPoint(x: hover.point.x - window.frame.minX, y: window.frame.maxY - hover.point.y)
-        // Under the pointer, as on the frame, kept inside the box (it can't draw outside its window).
-        let room = bounds.insetBy(dx: image.size.width / 2, dy: image.size.height / 2)
-        let center = CGPoint(x: room.width >= 0 ? min(max(pointer.x, room.minX), room.maxX) : bounds.midX,
-                             y: room.height >= 0 ? min(max(pointer.y, room.minY), room.maxY) : bounds.midY)
+        let center = CGPoint(x: screenCenter.x - window.frame.minX, y: window.frame.maxY - screenCenter.y)
         image.draw(in: CGRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2,
                               width: image.size.width, height: image.size.height),
                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
@@ -168,14 +196,16 @@ private final class BoxView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard drag == nil, let frame = window?.frame else { return }
+        guard drag == nil, let box = boxOnScreen else { return }
         let point = NSEvent.mouseLocation
-        let zone = LiveAreaGeometry.boxZone(at: point, box: frame)
+        onPointerMoved?(point)
+        let zone = LiveAreaGeometry.boxZone(at: point, box: box)
         hover = zone == .none ? nil : (zone, point)
         needsDisplay = true
     }
 
     override func mouseExited(with event: NSEvent) {
+        onPointerMoved?(NSEvent.mouseLocation)
         guard hover != nil else { return }
         hover = nil
         needsDisplay = true
@@ -191,9 +221,10 @@ private final class BoxView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard let box, let frame = window?.frame else { return }
+        guard let box, let onScreen = boxOnScreen else { return }
         let point = NSEvent.mouseLocation
-        let zone = LiveAreaGeometry.boxZone(at: point, box: frame)
+        let zone = LiveAreaGeometry.boxZone(at: point, box: onScreen)
+        guard zone != .none else { return }
         drag = (zone, point, box.placement.anchor, box.placement.width)
         focus = LiveDragFocus.begin()
         cursor(for: zone).set()

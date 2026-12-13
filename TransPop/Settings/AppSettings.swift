@@ -73,6 +73,11 @@ final class AppSettings {
     var liveDisplay: LiveDisplay {
         didSet { defaults.set(liveDisplay.rawValue, forKey: Key.liveDisplay) }
     }
+    /// Darken the inside of the live area, so the original under the translation doesn't show.
+    /// On by default; it clears while the pointer is over the area.
+    var liveDarkensArea: Bool {
+        didSet { defaults.set(liveDarkensArea, forKey: Key.liveDarkensArea) }
+    }
 
     /// The settings live translation translates with: the languages as for ⌥D, and its own engine.
     /// A chosen engine is used alone, so "Apple (on this Mac)" never falls back to Google.
@@ -131,6 +136,7 @@ final class AppSettings {
         static let checksSensitiveText = "privacy.checkSensitiveText"
         static let liveEngine = "live.engine"
         static let liveDisplay = "live.display"
+        static let liveDarkensArea = "live.darkensArea"
     }
 
     init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
@@ -142,6 +148,7 @@ final class AppSettings {
         checksSensitiveText = defaults.object(forKey: Key.checksSensitiveText) as? Bool ?? true
         liveEngine = defaults.string(forKey: Key.liveEngine).flatMap(LiveEngineChoice.init(rawValue:)) ?? .apple
         liveDisplay = defaults.string(forKey: Key.liveDisplay).flatMap(LiveDisplay.init(rawValue:)) ?? .translationOnly
+        liveDarkensArea = defaults.object(forKey: Key.liveDarkensArea) as? Bool ?? true
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }

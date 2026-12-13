@@ -904,7 +904,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             checksSensitiveText: { [settings] in settings.checksSensitiveText }
         )
         let session = LiveAreaSession(area: area, languages: languages, translator: translator,
-                                      display: { [settings] in settings.liveDisplay })
+                                      display: { [settings] in settings.liveDisplay },
+                                      darkensArea: { [settings] in settings.liveDarkensArea })
         session.onEnd = { [weak self, weak session] error in
             guard let self, self.liveSession === session else { return }
             self.liveSession = nil

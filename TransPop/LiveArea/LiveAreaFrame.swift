@@ -27,12 +27,23 @@ final class LiveAreaFrame {
         get { view.onStop }
         set { view.onStop = newValue }
     }
+    /// Called with the pointer's screen position as it moves over the frame or leaves it.
+    var onPointerMoved: ((CGPoint) -> Void)? {
+        get { view.onPointerMoved }
+        set { view.onPointerMoved = newValue }
+    }
+    /// Called with the area during a move or resize, as it changes.
+    var onAreaMoving: ((CGRect) -> Void)?
 
     init(area: CGRect) {
         view = FrameView(area: area)
         panel = LiveOverlayPanel(contentRect: LiveAreaGeometry.frameWindowRect(for: area))
         panel.contentView = view
-        view.onLayoutChange = { [weak self] in self?.updateWindowFrame() }
+        view.onLayoutChange = { [weak self] in
+            guard let self else { return }
+            self.updateWindowFrame()
+            self.onAreaMoving?(self.view.area)
+        }
     }
 
     /// Shows the frame and waits until the window server has it on screen (the capture filter
@@ -78,6 +89,7 @@ private final class FrameView: NSView {
     var onAreaChanged: ((CGRect) -> Void)?
     var onStop: (() -> Void)?
     var onLayoutChange: (() -> Void)?
+    var onPointerMoved: ((CGPoint) -> Void)?
 
     private enum Drag {
         case resize(LiveAreaGeometry.Corner)
@@ -123,19 +135,19 @@ private final class FrameView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let inner = localArea
-        let band = toLocal(LiveAreaGeometry.bandRect(around: area))
 
-        let path = NSBezierPath(rect: band)
-        path.append(NSBezierPath(rect: inner).reversed)
+        // The grab band, centered on the outline: almost transparent, but it takes the mouse.
+        let band = NSBezierPath(rect: toLocal(LiveAreaGeometry.bandRect(around: area)))
+        band.append(NSBezierPath(rect: toLocal(LiveAreaGeometry.bandInnerRect(around: area))).reversed)
         Self.grabColor.setFill()
-        path.fill()
-        drawHoverHighlight(band: band, bandPath: path)
+        band.fill()
 
-        // The outline: a dark line, and a light hairline next to the area so it shows on black bars too.
+        // The outline: a dark line, and a light hairline next to the area so it shows on black bars
+        // too. Over an edge it turns white: a drag there moves the area.
         let outline = LiveAreaGeometry.outlineWidth, hairline: CGFloat = 0.5
         let outlinePath = NSBezierPath(rect: inner.insetBy(dx: -outline, dy: -outline))
         outlinePath.append(NSBezierPath(rect: inner).reversed)
-        Self.bandColor.setFill()
+        (hover?.zone == .edge ? Self.markColor : Self.bandColor).setFill()
         outlinePath.fill()
         let hairlinePath = NSBezierPath(rect: inner.insetBy(dx: -hairline, dy: -hairline))
         hairlinePath.append(NSBezierPath(rect: inner).reversed)
@@ -154,26 +166,6 @@ private final class FrameView: NSView {
 
         drawStopButton(in: toLocal(LiveAreaGeometry.stopButtonRect(for: area)))
         drawHoverHint()
-    }
-
-    /// The whole band brightens over an edge (a drag moves the area), only the corner over a corner.
-    private func drawHoverHighlight(band: CGRect, bandPath: NSBezierPath) {
-        guard let hover else { return }
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        bandPath.addClip()
-        Self.hoverColor.setFill()
-        let length = LiveAreaGeometry.cornerLength
-        switch hover.zone {
-        case .edge:
-            band.fill()
-        case .corner(let corner):
-            let x = corner == .topLeft || corner == .bottomLeft ? band.minX : band.maxX - length
-            let y = corner == .bottomLeft || corner == .bottomRight ? band.minY : band.maxY - length
-            NSRect(x: x, y: y, width: length, height: length).fill()
-        case .stopButton, .none:
-            break
-        }
     }
 
     /// The move or resize sign on the corner, or on the edge under the pointer.
@@ -221,6 +213,7 @@ private final class FrameView: NSView {
     override func mouseMoved(with event: NSEvent) {
         guard drag == nil else { return }
         let point = NSEvent.mouseLocation
+        onPointerMoved?(point)
         let zone = LiveAreaGeometry.zone(at: point, area: area)
         let previous = hover
         hover = zone == .none ? nil : (zone, point)
@@ -231,6 +224,7 @@ private final class FrameView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        onPointerMoved?(NSEvent.mouseLocation)
         guard hover != nil else { return }
         hover = nil
         needsDisplay = true

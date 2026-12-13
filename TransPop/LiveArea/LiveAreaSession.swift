@@ -24,6 +24,14 @@ final class LiveAreaSession {
     private let languages: [Locale.Language]?
     private let translator: LiveTranslator
     private let display: () -> LiveDisplay
+    private let darkensArea: () -> Bool
+    /// The dark fill over the area (Darken the area), while that setting is on.
+    private var fill: LiveAreaFill?
+    /// Whether the pointer is over the area or its frame, which clears the fill.
+    private var pointerIsNear = false
+    /// Watches the pointer while it is near and over other apps' windows (the video under the cleared
+    /// fill), to notice when it leaves. Only installed while near.
+    private var pointerMonitor: Any?
     private var stream: LiveAreaStream?
     private var tracker = LiveTextTracker()
     private var readLoop: Task<Void, Never>?
@@ -39,12 +47,15 @@ final class LiveAreaSession {
     ///   - languages: What to read, from "Translate from" (`TextRecognizer.recognitionLanguages`).
     ///   - translator: Translates one text with the user's settings.
     ///   - display: The "Show" setting, read for each new text.
-    init(area: CGRect, languages: [Locale.Language]?, translator: LiveTranslator, display: @escaping () -> LiveDisplay) {
+    ///   - darkensArea: The "Darken the area" setting, read at the start and for each new text.
+    init(area: CGRect, languages: [Locale.Language]?, translator: LiveTranslator,
+         display: @escaping () -> LiveDisplay, darkensArea: @escaping () -> Bool) {
         frame = LiveAreaFrame(area: area)
         box = LiveTranslationBox(area: area)
         self.languages = languages
         self.translator = translator
         self.display = display
+        self.darkensArea = darkensArea
     }
 
     var area: CGRect { frame.area }
@@ -53,8 +64,12 @@ final class LiveAreaSession {
     func start() async throws {
         frame.onStop = { [weak self] in self?.stop() }
         frame.onAreaChanged = { [weak self] area in self?.areaChanged(to: area) }
+        frame.onAreaMoving = { [weak self] area in self?.fill?.setArea(area) }
+        frame.onPointerMoved = { [weak self] point in self?.pointerMoved(to: point) }
+        box.onPointerMoved = { [weak self] point in self?.pointerMoved(to: point) }
         // The frame has to be on screen before the stream starts, so TransPop's windows are left out.
         await frame.show()
+        updateFill()
         let stream = LiveAreaStream()
         do {
             try await stream.start(area: frame.area, options: .init())
@@ -94,6 +109,7 @@ final class LiveAreaSession {
             log.info("live read: \(read.replacingOccurrences(of: "\n", with: " | "))")
             guard let change = tracker.observe(read) else { continue }
             log.info("live change: \(change)")
+            updateFill()
             switch change {
             case .clear:
                 translation?.cancel()
@@ -170,7 +186,50 @@ final class LiveAreaSession {
         }
     }
 
+    // MARK: - Dark fill
+
+    /// Shows or removes the fill to match the setting.
+    private func updateFill() {
+        guard !hasEnded else { return }
+        if darkensArea(), fill == nil {
+            let fill = LiveAreaFill(area: frame.area)
+            fill.onPointerMoved = { [weak self] point in self?.pointerMoved(to: point) }
+            fill.show(below: frame.windowNumber)
+            box.order(below: frame.windowNumber) // the box stays above the fill
+            fill.reveal(pointerIsNear)
+            self.fill = fill
+        } else if !darkensArea(), let fill {
+            fill.close()
+            self.fill = nil
+        }
+    }
+
+    /// Clears the fill while the pointer is over the area or its frame, and darkens it again once the
+    /// pointer has left. Over TransPop's windows their own mouse events report the pointer; over the
+    /// cleared fill the video's app gets them, so a global monitor watches the pointer while it is
+    /// near (mouse events only, no permission needed; nothing runs while the pointer is elsewhere).
+    private func pointerMoved(to point: CGPoint) {
+        guard !hasEnded else { return }
+        let near = LiveAreaGeometry.bandRect(around: frame.area).contains(point)
+        guard near != pointerIsNear else { return }
+        pointerIsNear = near
+        fill?.reveal(near)
+        if near, pointerMonitor == nil {
+            pointerMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pointerMoved(to: NSEvent.mouseLocation) }
+            }
+        } else if !near {
+            removePointerMonitor()
+        }
+    }
+
+    private func removePointerMonitor() {
+        if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor) }
+        pointerMonitor = nil
+    }
+
     private func areaChanged(to area: CGRect) {
+        fill?.setArea(area)
         tracker.reset()
         Task { [weak self, stream] in
             do {
@@ -188,6 +247,8 @@ final class LiveAreaSession {
         translation?.cancel()
         let stream = self.stream
         Task { await stream?.stop() }
+        removePointerMonitor()
+        fill?.close()
         frame.close()
         box.close()
         onEnd?(error)

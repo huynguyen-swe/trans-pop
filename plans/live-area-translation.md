@@ -73,9 +73,11 @@ Added on 2026-12-13, with the user:
 
 **Pointer and focus** (found in M1, 2026-12-13)
 - macOS lets only the active app change the pointer, and TransPop stays inactive so the video's app keeps the keyboard (Space, arrows). Cursor rects and `NSCursor.set()` from TransPop do nothing then.
-- So hovering draws the hint instead: over an edge the band brightens and a small dark disc with four arrows sits on the band right under the pointer, following it along the edge; over a corner only that corner brightens, with a diagonal arrow on the corner itself, so the pointer looks like it presses the sign (the frame window has 11 pt of transparent room around the band for it); over the stop button it brightens. In the box: four arrows inside, ↔ at its sides. Mouse-moved events come only while the pointer is over TransPop's windows, and the frame redraws only when the part under the pointer changes or the sign moves.
+- So hovering draws the hint instead: over an edge the outline turns white and a small dark disc with four arrows sits centered on the outline where the pointer is; over a corner a diagonal arrow sits centered on the outline's corner; over the stop button it brightens. In the box: four arrows under the pointer, ↔ centered on its side. The grab zones are centered on the lines (8 pt), so a pointer right on a line grabs it.
 - During a drag TransPop activates (`LiveDragFocus`), so the real pointer shows the move or resize, and gives activation back to the video's app when the mouse is released.
 - Rejected: activating on hover, which would flip the video's app to inactive every time the pointer crosses the band, and could send a key press meant for the video to TransPop.
+
+**Dark fill** (added 2026-12-13, Settings → Darken the area, on by default): a black window over the inside of the area, below the box, hiding the original. It clears and lets clicks through while the pointer is over the area or its band; a global mouse monitor, installed only while the pointer is near, notices when it leaves.
 
 **Translation box**
 - Anchor: top-left corner. Default: the area's top-left corner; width: the area's width.

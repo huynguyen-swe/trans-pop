@@ -142,6 +142,10 @@ struct SettingsView: View {
                     Text("Show")
                     Text("The translation covers the original, or shows it above the translation.")
                 }
+                Toggle(isOn: $settings.liveDarkensArea) {
+                    Text("Darken the area")
+                    Text("Hides the video under the area. It clears while the pointer is over the area, so you can adjust it and use the video's controls.")
+                }
             }
 
             Section("Privacy") {

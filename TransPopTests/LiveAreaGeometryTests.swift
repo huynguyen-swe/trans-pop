@@ -7,25 +7,34 @@ struct LiveAreaGeometryTests {
     let area = CGRect(x: 100, y: 100, width: 400, height: 100)
     let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
 
+    // The outline runs along x 99 and 501, y 99 and 201 (1 pt outside the area); the band is 4 pt
+    // either side of it: x 95…103 and 497…505, y 95…103 and 197…205.
+
     @Test func theInsideOfTheAreaIsNotPartOfTheFrame() {
         #expect(G.zone(at: CGPoint(x: 300, y: 150), area: area) == .none)
-        #expect(G.zone(at: CGPoint(x: 101, y: 101), area: area) == .none)
+        #expect(G.zone(at: CGPoint(x: 104, y: 104), area: area) == .none)
     }
 
-    @Test func theBandMovesAndItsCornersResize() {
-        let w = G.bandWidth
-        #expect(G.zone(at: CGPoint(x: 300, y: 200 + w / 2), area: area) == .edge)
-        #expect(G.zone(at: CGPoint(x: 100 - w / 2, y: 150), area: area) == .edge)
-        #expect(G.zone(at: CGPoint(x: 100 - w / 2, y: 200 + w / 2), area: area) == .corner(.topLeft))
-        #expect(G.zone(at: CGPoint(x: 500 + w / 2, y: 200 + w / 2), area: area) == .corner(.topRight))
-        #expect(G.zone(at: CGPoint(x: 100 - w / 2, y: 100 - w / 2), area: area) == .corner(.bottomLeft))
-        #expect(G.zone(at: CGPoint(x: 500 + w / 2, y: 100 - w / 2), area: area) == .corner(.bottomRight))
-        // Along an edge, within the corner length.
-        #expect(G.zone(at: CGPoint(x: 100 + G.cornerLength - w - 1, y: 200 + w / 2), area: area) == .corner(.topLeft))
+    @Test func thePointerOnTheOutlineOrJustEitherSideGrabsIt() {
+        for y in [197.5, 200, 201, 204.5] as [CGFloat] {
+            #expect(G.zone(at: CGPoint(x: 300, y: y), area: area) == .edge)
+        }
+        #expect(G.zone(at: CGPoint(x: 96, y: 150), area: area) == .edge)
+        #expect(G.zone(at: CGPoint(x: 102, y: 150), area: area) == .edge)
+    }
+
+    @Test func theCornersResize() {
+        #expect(G.zone(at: CGPoint(x: 99, y: 201), area: area) == .corner(.topLeft))
+        #expect(G.zone(at: CGPoint(x: 501, y: 201), area: area) == .corner(.topRight))
+        #expect(G.zone(at: CGPoint(x: 99, y: 99), area: area) == .corner(.bottomLeft))
+        #expect(G.zone(at: CGPoint(x: 501, y: 99), area: area) == .corner(.bottomRight))
+        // Along an edge, within the corner length from the band's corner.
+        #expect(G.zone(at: CGPoint(x: 95 + G.cornerLength - 1, y: 201), area: area) == .corner(.topLeft))
+        #expect(G.zone(at: CGPoint(x: 95 + G.cornerLength + 1, y: 201), area: area) == .edge)
     }
 
     @Test func outsideTheBandIsNothing() {
-        #expect(G.zone(at: CGPoint(x: 300, y: 200 + G.bandWidth + 1), area: area) == .none)
+        #expect(G.zone(at: CGPoint(x: 300, y: 206), area: area) == .none)
         #expect(G.zone(at: CGPoint(x: 50, y: 150), area: area) == .none)
     }
 
@@ -38,14 +47,14 @@ struct LiveAreaGeometryTests {
         #expect(G.frameWindowRect(for: area).contains(G.bandRect(around: area)))
     }
 
-    @Test func theHoverSignSitsOnTheCornerOrUnderThePointerOnTheEdge() {
-        let half = G.bandWidth / 2
-        #expect(G.hintCenter(for: .corner(.topLeft), pointer: CGPoint(x: 97, y: 203), area: area) == CGPoint(x: 100 - half, y: 200 + half))
-        #expect(G.hintCenter(for: .corner(.bottomRight), pointer: CGPoint(x: 503, y: 97), area: area) == CGPoint(x: 500 + half, y: 100 - half))
-        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 300, y: 204), area: area) == CGPoint(x: 300, y: 200 + half))
-        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 250, y: 96), area: area) == CGPoint(x: 250, y: 100 - half))
-        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 96, y: 150), area: area) == CGPoint(x: 100 - half, y: 150))
-        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 504, y: 130), area: area) == CGPoint(x: 500 + half, y: 130))
+    @Test func theHoverSignIsCenteredOnTheOutline() {
+        #expect(G.hintCenter(for: .corner(.topLeft), pointer: CGPoint(x: 97, y: 203), area: area) == CGPoint(x: 99, y: 201))
+        #expect(G.hintCenter(for: .corner(.bottomRight), pointer: CGPoint(x: 503, y: 97), area: area) == CGPoint(x: 501, y: 99))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 300, y: 204), area: area) == CGPoint(x: 300, y: 201))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 300, y: 198), area: area) == CGPoint(x: 300, y: 201))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 250, y: 96), area: area) == CGPoint(x: 250, y: 99))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 102, y: 150), area: area) == CGPoint(x: 99, y: 150))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 504, y: 130), area: area) == CGPoint(x: 501, y: 130))
         #expect(G.hintCenter(for: .stopButton, pointer: .zero, area: area) == nil)
     }
 
@@ -99,10 +108,21 @@ struct LiveAreaGeometryTests {
 
     @Test func theBoxEdgesResizeAndTheInsideMoves() {
         let box = CGRect(x: 100, y: 100, width: 300, height: 50)
-        #expect(G.boxZone(at: CGPoint(x: 102, y: 120), box: box) == .leftEdge)
-        #expect(G.boxZone(at: CGPoint(x: 398, y: 120), box: box) == .rightEdge)
+        // The sides take the mouse 4 pt either side of them.
+        #expect(G.boxZone(at: CGPoint(x: 97, y: 120), box: box) == .leftEdge)
+        #expect(G.boxZone(at: CGPoint(x: 103, y: 120), box: box) == .leftEdge)
+        #expect(G.boxZone(at: CGPoint(x: 403, y: 120), box: box) == .rightEdge)
         #expect(G.boxZone(at: CGPoint(x: 250, y: 120), box: box) == .inside)
         #expect(G.boxZone(at: CGPoint(x: 50, y: 120), box: box) == .none)
+        #expect(G.boxZone(at: CGPoint(x: 100, y: 160), box: box) == .none) // above the box
+    }
+
+    @Test func theBoxSignSitsOnTheSideOrUnderThePointer() {
+        let box = CGRect(x: 100, y: 100, width: 300, height: 50)
+        #expect(G.boxHintCenter(for: .leftEdge, pointer: CGPoint(x: 103, y: 120), box: box) == CGPoint(x: 100, y: 120))
+        #expect(G.boxHintCenter(for: .rightEdge, pointer: CGPoint(x: 397, y: 140), box: box) == CGPoint(x: 400, y: 140))
+        #expect(G.boxHintCenter(for: .inside, pointer: CGPoint(x: 250, y: 120), box: box) == CGPoint(x: 250, y: 120))
+        #expect(G.boxHintCenter(for: .none, pointer: .zero, box: box) == nil)
     }
 
     @Test func resizingTheBoxKeepsTheOtherSide() {

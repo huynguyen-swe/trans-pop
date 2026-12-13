@@ -104,12 +104,15 @@ struct TranslationPreferencesTests {
         let first = AppSettings(defaults: defaults)
         #expect(first.liveEngine == .apple)
         #expect(first.liveDisplay == .translationOnly)
+        #expect(first.liveDarkensArea)
         first.liveEngine = .google
         first.liveDisplay = .translationAndOriginal
+        first.liveDarkensArea = false
 
         let second = AppSettings(defaults: defaults)
         #expect(second.liveEngine == .google)
         #expect(second.liveDisplay == .translationAndOriginal)
+        #expect(!second.liveDarkensArea)
     }
 
     @Test func liveTranslationUsesItsOwnEngineAlone() {

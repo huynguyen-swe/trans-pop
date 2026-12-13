@@ -7,13 +7,14 @@ import CoreGraphics
 nonisolated enum LiveAreaGeometry {
     // MARK: Design sizes (points)
 
-    /// The frame's band around the area, just outside it, so it never covers the text being read: where
-    /// the frame takes the mouse. Only `outlineWidth` of it is drawn; the rest is filled almost
-    /// transparent (`LiveAreaFrame`), because the window server passes clicks on fully transparent
-    /// pixels (the inside) through to the window below.
-    static let bandWidth: CGFloat = 6
-    /// The visible outline: a dark line with a light hairline inside it, next to the area.
+    /// The visible outline: a dark line with a light hairline inside it, just outside the area, so it
+    /// never covers the text being read.
     static let outlineWidth: CGFloat = 2
+    /// Where the frame takes the mouse: a band this wide centered on the outline, so a pointer on the
+    /// line, or a little either side of it, grabs it. Only the outline is drawn; the rest is filled
+    /// almost transparent (`LiveAreaFrame`), because the window server passes clicks on fully
+    /// transparent pixels (the inside) through to the window below.
+    static let bandWidth: CGFloat = 8
     /// The corner marks along each edge (a drag on them resizes).
     static let cornerMarkLength: CGFloat = 10
     /// How far from a corner, along each edge, a drag resizes instead of moving.
@@ -27,8 +28,10 @@ nonisolated enum LiveAreaGeometry {
     /// The move or resize sign shown while hovering: a disc this wide, centered on the corner or
     /// on the edge under the pointer, so the pointer looks like it presses it.
     static let hintDiameter: CGFloat = 22
-    /// How far into the translation box from its left or right side a drag changes its width.
-    static let boxEdgeWidth: CGFloat = 6
+    /// Around the translation box's left and right sides, centered on them, a drag changes its width.
+    static let boxEdgeWidth: CGFloat = 8
+    /// Transparent room around the translation box's window, so a sign centered on its side fits.
+    static let boxMargin: CGFloat = hintDiameter / 2
 
     // MARK: Area frame
 
@@ -44,9 +47,19 @@ nonisolated enum LiveAreaGeometry {
         case none
     }
 
-    /// The area plus its band.
+    /// The rectangle the outline's middle runs along.
+    static func outlineCenterRect(around area: CGRect) -> CGRect {
+        area.insetBy(dx: -outlineWidth / 2, dy: -outlineWidth / 2)
+    }
+
+    /// The outer edge of the band.
     static func bandRect(around area: CGRect) -> CGRect {
-        area.insetBy(dx: -bandWidth, dy: -bandWidth)
+        outlineCenterRect(around: area).insetBy(dx: -bandWidth / 2, dy: -bandWidth / 2)
+    }
+
+    /// The inner edge of the band: inside it, clicks go through to the video.
+    static func bandInnerRect(around area: CGRect) -> CGRect {
+        outlineCenterRect(around: area).insetBy(dx: bandWidth / 2, dy: bandWidth / 2)
     }
 
     /// Just off the visible outline's top-right corner. It overlaps the corner's grab zone a little;
@@ -62,20 +75,24 @@ nonisolated enum LiveAreaGeometry {
         bandRect(around: area).insetBy(dx: -hintDiameter / 2, dy: -hintDiameter / 2).union(stopButtonRect(for: area))
     }
 
-    /// Where the hover sign sits: on the corner, or on the edge where the pointer is, in the band's middle.
+    /// Where the hover sign is centered: on the outline's corner, or on the outline where the pointer
+    /// is (the nearest of the four lines).
     static func hintCenter(for zone: FrameZone, pointer: CGPoint, area: CGRect) -> CGPoint? {
-        let band = bandRect(around: area)
-        let left = band.minX + bandWidth / 2, right = band.maxX - bandWidth / 2
-        let top = band.maxY - bandWidth / 2, bottom = band.minY + bandWidth / 2
+        let line = outlineCenterRect(around: area)
         switch zone {
-        case .corner(.topLeft): return CGPoint(x: left, y: top)
-        case .corner(.topRight): return CGPoint(x: right, y: top)
-        case .corner(.bottomLeft): return CGPoint(x: left, y: bottom)
-        case .corner(.bottomRight): return CGPoint(x: right, y: bottom)
+        case .corner(.topLeft): return CGPoint(x: line.minX, y: line.maxY)
+        case .corner(.topRight): return CGPoint(x: line.maxX, y: line.maxY)
+        case .corner(.bottomLeft): return CGPoint(x: line.minX, y: line.minY)
+        case .corner(.bottomRight): return CGPoint(x: line.maxX, y: line.minY)
         case .edge:
-            if pointer.y >= area.maxY { return CGPoint(x: min(max(pointer.x, left), right), y: top) }
-            if pointer.y < area.minY { return CGPoint(x: min(max(pointer.x, left), right), y: bottom) }
-            return CGPoint(x: pointer.x < area.minX ? left : right, y: pointer.y)
+            let x = min(max(pointer.x, line.minX), line.maxX), y = min(max(pointer.y, line.minY), line.maxY)
+            let distances = [abs(pointer.y - line.maxY), abs(pointer.y - line.minY), abs(pointer.x - line.minX), abs(pointer.x - line.maxX)]
+            switch distances.indices.min(by: { distances[$0] < distances[$1] })! {
+            case 0: return CGPoint(x: x, y: line.maxY)
+            case 1: return CGPoint(x: x, y: line.minY)
+            case 2: return CGPoint(x: line.minX, y: y)
+            default: return CGPoint(x: line.maxX, y: y)
+            }
         case .stopButton, .none:
             return nil
         }
@@ -87,7 +104,7 @@ nonisolated enum LiveAreaGeometry {
         if hypot(point.x - button.midX, point.y - button.midY) <= radius { return .stopButton }
 
         let band = bandRect(around: area)
-        guard band.contains(point), !area.contains(point) else { return .none }
+        guard band.contains(point), !bandInnerRect(around: area).contains(point) else { return .none }
         let nearLeft = point.x < band.minX + cornerLength
         let nearRight = point.x >= band.maxX - cornerLength
         let nearTop = point.y >= band.maxY - cornerLength
@@ -147,10 +164,22 @@ nonisolated enum LiveAreaGeometry {
     }
 
     static func boxZone(at point: CGPoint, box: CGRect) -> BoxZone {
-        guard box.contains(point) else { return .none }
-        if point.x < box.minX + boxEdgeWidth { return .leftEdge }
-        if point.x >= box.maxX - boxEdgeWidth { return .rightEdge }
-        return .inside
+        guard point.y >= box.minY, point.y < box.maxY else { return .none }
+        let half = boxEdgeWidth / 2
+        if abs(point.x - box.minX) <= half { return .leftEdge }
+        if abs(point.x - box.maxX) <= half { return .rightEdge }
+        return box.contains(point) ? .inside : .none
+    }
+
+    /// Where the box's hover sign is centered: on the side being hovered, or under the pointer inside.
+    static func boxHintCenter(for zone: BoxZone, pointer: CGPoint, box: CGRect) -> CGPoint? {
+        let y = min(max(pointer.y, box.minY), box.maxY)
+        switch zone {
+        case .leftEdge: return CGPoint(x: box.minX, y: y)
+        case .rightEdge: return CGPoint(x: box.maxX, y: y)
+        case .inside: return pointer
+        case .none: return nil
+        }
     }
 
     /// The box for a top-left `anchor`, a width and the text's height. It grows down from the anchor;
