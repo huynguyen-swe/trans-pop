@@ -22,6 +22,14 @@ struct SettingsView: View {
 
     static let updatesSectionID = "updates"
 
+    /// Yellow warning text: the system yellow in dark mode, a darker yellow in light mode, where the
+    /// system yellow is too pale to read on the form.
+    static let warningColor = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? .systemYellow
+            : NSColor(srgbRed: 0.6, green: 0.45, blue: 0, alpha: 1)
+    })
+
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 
     private var preferences: TranslationPreferences { settings.preferences }
@@ -100,6 +108,44 @@ struct SettingsView: View {
                     Text("Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines.")
                 }
                 GrammarEngineSettings(settings: settings)
+            }
+
+            Section("Live translation") {
+                Picker(selection: $settings.liveEngine) {
+                    ForEach(LiveEngineChoice.allCases, id: \.self) { choice in
+                        if choice == .apple, appleAvailability != .installed {
+                            Text(choice.displayName + (appleAvailability == .needsDownload ? " · needs download" : " · not available"))
+                                .tag(choice)
+                                .selectionDisabled()
+                        } else {
+                            Text(choice.displayName).tag(choice)
+                        }
+                    }
+                } label: {
+                    Text("Engine")
+                    let usesGoogle = settings.liveUsesGoogle(appleInstalled: appleAvailability == .installed)
+                    if settings.liveEngine == .apple, appleAvailability != .installed {
+                        Text("Apple can't translate \(preferences.source.displayName) → \(preferences.target.displayName) on this Mac yet, so the Translation engine is used.")
+                    } else if !usesGoogle {
+                        Text("Apple translates on this Mac; Google gets one request per subtitle line.")
+                    }
+                    if usesGoogle {
+                        Text("\(Image(systemName: "exclamationmark.triangle.fill")) Live translation asks Google for every new subtitle line, so Google may limit TransPop for a while during a long video. Apple has no limit.")
+                            .foregroundStyle(Self.warningColor)
+                    }
+                }
+                Picker(selection: $settings.liveDisplay) {
+                    ForEach(LiveDisplay.allCases, id: \.self) { display in
+                        Text(display.displayName).tag(display)
+                    }
+                } label: {
+                    Text("Show")
+                    Text("The translation covers the original, or shows it above the translation.")
+                }
+                Toggle(isOn: $settings.liveDarkensArea) {
+                    Text("Darken the area")
+                    Text("Hides the video under the area. It clears while the pointer is over the area, so you can adjust it and use the video's controls.")
+                }
             }
 
             Section("Privacy") {

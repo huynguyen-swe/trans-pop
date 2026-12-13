@@ -29,12 +29,14 @@ struct TranslationService {
     }
 
     /// Returns a cached result for the same text and settings when there is one.
-    func translate(_ text: String, preferences: TranslationPreferences) async throws -> TranslationOutcome {
+    /// - Parameter dictionary: Whether an Apple translation of a single word also asks Google for
+    ///   dictionary data. Live translation shows only the translation, so it doesn't.
+    func translate(_ text: String, preferences: TranslationPreferences, dictionary: Bool = true) async throws -> TranslationOutcome {
         let key = TranslationCache.Key(text: text, preferences: preferences)
         if let cached = cache?.value(for: key) {
             return cached
         }
-        let outcome = try await translateInPieces(text, preferences: preferences, dictionary: true)
+        let outcome = try await translateInPieces(text, preferences: preferences, dictionary: dictionary)
         if Self.isCacheable(outcome, text: text) {
             cache?.insert(outcome, for: key)
         }

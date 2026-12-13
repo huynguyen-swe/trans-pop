@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
             onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) },
             onOpen: { [weak self] in self?.updater.markImportantSeen() },
-            selectionState: { [textGrabber] in textGrabber.peek() }
+            selectionState: { [textGrabber] in textGrabber.peek() },
+            isLiveRunning: { [weak self] in self?.liveSession != nil },
+            onLive: { [weak self] in self?.toggleLiveTranslation() }
         )
         self.statusMenu = statusMenu
         updater.start()
@@ -200,6 +202,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
+        // `--selftest-live-start x,y,w,h [--stop-after N [--runs R]]` starts live translation on that area, as
+        // if it had been drawn. `--stop-after` stops it after N seconds; `--runs` starts it again R times in
+        // all, printing the footprint after each stop (to check that repeated runs don't keep memory).
+        if let value = Self.argument(after: "--selftest-live-start") {
+            let numbers = value.split(separator: ",").compactMap { Double($0) }
+            if numbers.count == 4 {
+                let area = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+                let languages = (try? TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)) ?? nil
+                if let seconds = Self.argument(after: "--stop-after").flatMap(Double.init) {
+                    let runs = Self.argument(after: "--runs").flatMap(Int.init) ?? 1
+                    Task {
+                        for run in 1...runs {
+                            startLiveTranslation(in: area, languages: languages)
+                            try? await Task.sleep(for: .seconds(seconds))
+                            AppLog.print("[live] run \(run): footprint before stopping \(MemoryRelief.footprint() / 1_048_576) MB")
+                            liveSession?.stop()
+                            try? await Task.sleep(for: .seconds(5))
+                            AppLog.print("[live] run \(run): footprint 5 s after stopping \(MemoryRelief.footprint() / 1_048_576) MB")
+                        }
+                    }
+                } else {
+                    startLiveTranslation(in: area, languages: languages)
+                }
+            }
+        }
+        // `--selftest-live-area x,y,w,h [options]` runs live translation of that area with no UI (plan 10).
+        if let value = Self.argument(after: "--selftest-live-area") {
+            let numbers = value.split(separator: ",").compactMap { Double($0) }
+            if numbers.count == 4 {
+                LiveAreaSelfTest.run(area: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]),
+                                     service: service, preferences: settings.preferences)
+            }
+        }
         // `--selftest-settings-front` opens Settings while another app is active (no click, so macOS may
         // refuse to activate TransPop) and prints whether the window ended up in front.
         if CommandLine.arguments.contains("--selftest-settings-front") {
@@ -223,10 +258,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-menubar-icon [--update-badge] --snapshot <png>` saves the menu bar icon on a light
+        // `--selftest-menubar-icon [--update-badge] [--live] --snapshot <png>` saves the menu bar icon on a light
         // and a dark menu bar, then quits.
         if CommandLine.arguments.contains("--selftest-menubar-icon"), let path = Self.argument(after: "--snapshot") {
             MenuBarIconSelfTest.writeSnapshot(updateBadge: CommandLine.arguments.contains("--update-badge"),
+                                              live: CommandLine.arguments.contains("--live"),
                                               to: URL(fileURLWithPath: path))
             exit(0)
         }
@@ -825,6 +861,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popup.show(.loading, anchor: anchor)
         await translate(text, preferences: preferences, trace: trace, concealed: concealed)
+    }
+
+    // MARK: - Live translation of a screen area (plan 10)
+
+    private var liveSession: LiveAreaSession?
+
+    /// The menu bar item: stops a running live translation, or lets the user draw an area and starts one.
+    private func toggleLiveTranslation() {
+        if let liveSession {
+            liveSession.stop()
+            return
+        }
+        if areaSelection.isActive {
+            areaSelection.cancel()
+            return
+        }
+        currentTask?.cancel()
+        let returningApp = popup.close()
+        ScreenRecordingPermission.markAreaTranslationUsed()
+        guard ScreenRecordingPermission.isGranted || ScreenRecordingPermission.request() else {
+            popup.show(.screenRecordingNeeded, anchor: .pointer(NSEvent.mouseLocation))
+            return
+        }
+        let languages: [Locale.Language]?
+        do {
+            languages = try TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)
+        } catch {
+            popup.show(.message(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
+            return
+        }
+        areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
+            // The video's app gets the keyboard back at once: live translation never takes it.
+            FocusHandOff.giveBack(to: previousApp)
+            guard let self, let area else { return }
+            self.startLiveTranslation(in: area, languages: languages)
+        }
+    }
+
+    private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?) {
+        let screen = (NSScreen.screens.first { $0.frame.intersects(selected) } ?? NSScreen.main)?.frame ?? selected
+        let area = LiveAreaGeometry.atLeastMinimumSize(selected, within: screen)
+        // Whether Apple can translate From → Into here, checked once per run (cached after the
+        // first check). Without its languages, Apple gives way to the Translation engine.
+        let preferences = settings.preferences
+        let appleCheck = Task { [apple] in await apple.availability(from: preferences.source, to: preferences.target) }
+        let translator = LiveTranslator(
+            translate: { [service, settings] text in
+                guard let prepared = TextPreprocessor.prepare(text) else { return "" }
+                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                return try await service.translate(prepared, preferences: live, dictionary: false).translation.text
+            },
+            translateFlagged: { [service, settings] text in
+                guard let prepared = TextPreprocessor.prepare(text) else { return "" }
+                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                return try await service.translateFlagged(prepared, engine: live.engine, preferences: live).translation.text
+            },
+            sendsOffMac: { [settings] in settings.livePreferences(appleInstalled: await appleCheck.value == .installed).engine == .google },
+            checksSensitiveText: { [settings] in settings.checksSensitiveText }
+        )
+        let session = LiveAreaSession(area: area, languages: languages, translator: translator,
+                                      display: { [settings] in settings.liveDisplay },
+                                      darkensArea: { [settings] in settings.liveDarkensArea })
+        session.onEnd = { [weak self, weak session] error in
+            guard let self, self.liveSession === session else { return }
+            self.liveSession = nil
+            self.statusMenu?.showLiveTranslation(false)
+            if let error {
+                self.log.error("Live translation ended: \(error)")
+                self.showLiveTranslationError(error)
+            }
+        }
+        liveSession = session
+        statusMenu?.showLiveTranslation(true)
+        log.info("Live translation started on \(Int(area.width))×\(Int(area.height)) pt")
+        Task {
+            do {
+                try await session.start()
+            } catch {
+                guard liveSession === session else { return }
+                liveSession = nil
+                statusMenu?.showLiveTranslation(false)
+                showLiveTranslationError(error)
+            }
+        }
+    }
+
+    private func showLiveTranslationError(_ error: Error) {
+        let anchor = PopupAnchor.pointer(NSEvent.mouseLocation)
+        if (error as? ScreenCaptureError) == .permissionDenied {
+            popup.show(.screenRecordingNeeded, anchor: anchor)
+        } else {
+            popup.show(.message("Live translation stopped: \(error.localizedDescription)"), anchor: anchor)
+        }
     }
 
     /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.
