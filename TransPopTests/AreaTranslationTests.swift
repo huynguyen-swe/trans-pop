@@ -284,3 +284,30 @@ nonisolated enum VisionInTests {
     static let isOff = ProcessInfo.processInfo.environment["TRANSPOP_TESTS_WITHOUT_VISION"] != nil
     static let reason: Comment = "Vision's text recognition can't run here (TRANSPOP_TESTS_WITHOUT_VISION is set)"
 }
+
+struct AreaSelectionHintTests {
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    let size = CGSize(width: 300, height: 26)
+
+    @Test func theHintSitsBelowAndRightOfThePointer() {
+        #expect(RegionSelectionOverlay.hintOrigin(pointer: CGPoint(x: 400, y: 400), size: size, bounds: screen)
+                == CGPoint(x: 416, y: 358))
+    }
+
+    @Test func nearTheRightEdgeItGoesLeftOfThePointer() {
+        #expect(RegionSelectionOverlay.hintOrigin(pointer: CGPoint(x: 900, y: 400), size: size, bounds: screen)
+                == CGPoint(x: 584, y: 358))
+    }
+
+    @Test func nearTheBottomItGoesAboveThePointer() {
+        #expect(RegionSelectionOverlay.hintOrigin(pointer: CGPoint(x: 400, y: 20), size: size, bounds: screen)
+                == CGPoint(x: 416, y: 36))
+    }
+
+    @Test func eachSelectionSaysWhatToDoAndHowToCancel() {
+        for hint in [RegionSelectionOverlay.Hint.translate, RegionSelectionOverlay.Hint.selectText, RegionSelectionOverlay.Hint.live] {
+            #expect(hint.hasPrefix("Drag over"))
+            #expect(hint.hasSuffix("Esc to cancel"))
+        }
+    }
+}
