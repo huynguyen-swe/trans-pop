@@ -885,17 +885,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?) {
         let screen = (NSScreen.screens.first { $0.frame.intersects(selected) } ?? NSScreen.main)?.frame ?? selected
         let area = LiveAreaGeometry.atLeastMinimumSize(selected, within: screen)
+        // Whether Apple can translate From → Into here, checked once per run (cached after the
+        // first check). Without its languages, Apple gives way to the Translation engine.
+        let preferences = settings.preferences
+        let appleCheck = Task { [apple] in await apple.availability(from: preferences.source, to: preferences.target) }
         let translator = LiveTranslator(
             translate: { [service, settings] text in
                 guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                return try await service.translate(prepared, preferences: settings.livePreferences, dictionary: false).translation.text
+                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                return try await service.translate(prepared, preferences: live, dictionary: false).translation.text
             },
             translateFlagged: { [service, settings] text in
                 guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                let preferences = settings.livePreferences
-                return try await service.translateFlagged(prepared, engine: preferences.engine, preferences: preferences).translation.text
+                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                return try await service.translateFlagged(prepared, engine: live.engine, preferences: live).translation.text
             },
-            sendsOffMac: { [settings] in settings.livePreferences.engine == .google },
+            sendsOffMac: { [settings] in settings.livePreferences(appleInstalled: await appleCheck.value == .installed).engine == .google },
             checksSensitiveText: { [settings] in settings.checksSensitiveText }
         )
         let session = LiveAreaSession(area: area, languages: languages, translator: translator,

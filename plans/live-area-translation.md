@@ -11,7 +11,7 @@ Status is tracked in [README.md](README.md).
 
 ## Decisions (2026-12-12, with the user)
 
-1. **Engine: a setting.** Settings gets a "Live translation engine" picker. Options: "Same as Translation engine" (the default: the engine and its fallback, as today), Google, and Apple (on this Mac).
+1. **Engine: a setting.** Settings gets a "Live translation engine" picker. Options: "Same as Translation engine" (the engine and its fallback, as today), Google, and Apple (on this Mac). Changed 2026-12-13: Apple is the default; without its languages for From → Into it gives way to the Translation engine.
 2. **Display: a setting.** "Translation only" (covers the original; the default) or "Translation and original" (translation above the original, which stays visible). The background is a **solid color**, like video subtitles.
 3. **Start and stop:**
    - It starts from an item in the menu bar menu.
@@ -73,7 +73,7 @@ Added on 2026-12-13, with the user:
 
 **Pointer and focus** (found in M1, 2026-12-13)
 - macOS lets only the active app change the pointer, and TransPop stays inactive so the video's app keeps the keyboard (Space, arrows). Cursor rects and `NSCursor.set()` from TransPop do nothing then.
-- So hovering draws the hint instead: over an edge the band brightens and a small dark disc with four arrows follows the pointer; over a corner only that corner brightens, with a diagonal arrow; over the stop button it brightens. In the box: four arrows inside, ↔ at its sides. Mouse-moved events come only while the pointer is over TransPop's windows, and the frame redraws only when the part under the pointer changes or the sign moves.
+- So hovering draws the hint instead: over an edge the band brightens and a small dark disc with four arrows sits on the band right under the pointer, following it along the edge; over a corner only that corner brightens, with a diagonal arrow on the corner itself, so the pointer looks like it presses the sign (the frame window has 11 pt of transparent room around the band for it); over the stop button it brightens. In the box: four arrows inside, ↔ at its sides. Mouse-moved events come only while the pointer is over TransPop's windows, and the frame redraws only when the part under the pointer changes or the sign moves.
 - During a drag TransPop activates (`LiveDragFocus`), so the real pointer shows the move or resize, and gives activation back to the video's app when the mouse is released.
 - Rejected: activating on hover, which would flip the video's app to inactive every time the pointer crosses the band, and could send a key press meant for the video to TransPop.
 
@@ -89,7 +89,7 @@ Added on 2026-12-13, with the user:
 
 ## Controls
 
-- **Start:** a menu bar menu item, "Translate screen area live…". It opens the area overlay; the drag starts live translation.
+- **Start:** a menu bar menu item, "Live translate screen area…". It opens the area overlay; the drag starts live translation.
 - **Stop button:** a small round × just outside the area's top-right corner (the corner itself resizes).
 - **Stop:**
   - the stop button;
@@ -105,7 +105,7 @@ A "Live translation" section:
 
 | Row | Control |
 |---|---|
-| Live translation engine | Picker: Same as Translation engine (default) · Google · Apple (on this Mac) |
+| Live translation engine | Picker: Same as Translation engine · Google · Apple (on this Mac) (default) |
 | Show | Picker: Translation only (default) · Translation and original |
 
 Possible later (not in this plan): text size and frames per second.

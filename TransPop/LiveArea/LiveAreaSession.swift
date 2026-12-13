@@ -11,7 +11,7 @@ struct LiveTranslator {
     /// (`TranslationService.translateFlagged`).
     var translateFlagged: @MainActor (String) async throws -> String
     /// Whether that engine sends text off the Mac (Google). Apple doesn't, so its text needs no hiding.
-    var sendsOffMac: @MainActor () -> Bool
+    var sendsOffMac: @MainActor () async -> Bool
     /// Settings → Privacy → Check for sensitive text before sending.
     var checksSensitiveText: @MainActor () -> Bool
 }
@@ -135,15 +135,15 @@ final class LiveAreaSession {
 
     private func show(_ text: String, fontSize: CGFloat) {
         translation?.cancel()
-        let outgoing = Self.outgoing(for: text, checksSensitiveText: translator.checksSensitiveText(),
-                                     sendsOffMac: translator.sendsOffMac())
-        if outgoing == .nothing {
-            box.hide()
-            return
-        }
         let frameWindow = frame.windowNumber
         let original = display() == .translationAndOriginal ? text : nil
+        let checks = translator.checksSensitiveText()
         translation = Task { [weak self, translator] in
+            let outgoing = Self.outgoing(for: text, checksSensitiveText: checks, sendsOffMac: await translator.sendsOffMac())
+            guard outgoing != .nothing else {
+                if !Task.isCancelled { self?.box.hide() }
+                return
+            }
             do {
                 let translated: String
                 switch outgoing {

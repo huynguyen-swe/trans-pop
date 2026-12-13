@@ -3,7 +3,7 @@ import AppKit
 /// The live translation box (plan 10): white text on a solid dark background, the same in light and
 /// dark mode, like video subtitles. Anchored at its top-left corner: it starts over the area, as wide
 /// as it, and grows down with the text. Dragging inside moves it; dragging its left or right side
-/// changes its width. Hidden while the area has no text. Hovering shows a move or width sign next to
+/// changes its width. Hidden while the area has no text. Hovering shows a move or width sign under
 /// the pointer; the real pointer changes only during a drag (see `LiveAreaFrame`, `LiveDragFocus`).
 final class LiveTranslationBox {
     private let panel: LiveOverlayPanel
@@ -149,10 +149,10 @@ private final class BoxView: NSView {
         }
         // Flipped view: y grows down from the window's top.
         let pointer = CGPoint(x: hover.point.x - window.frame.minX, y: window.frame.maxY - hover.point.y)
-        let room = bounds.insetBy(dx: image.size.width / 2 + 2, dy: image.size.height / 2 + 2)
-        let offset = LiveCursors.hintOffset
-        let center = CGPoint(x: room.width >= 0 ? min(max(pointer.x + offset.dx, room.minX), room.maxX) : bounds.midX,
-                             y: room.height >= 0 ? min(max(pointer.y - offset.dy, room.minY), room.maxY) : bounds.midY)
+        // Under the pointer, as on the frame, kept inside the box (it can't draw outside its window).
+        let room = bounds.insetBy(dx: image.size.width / 2, dy: image.size.height / 2)
+        let center = CGPoint(x: room.width >= 0 ? min(max(pointer.x, room.minX), room.maxX) : bounds.midX,
+                             y: room.height >= 0 ? min(max(pointer.y, room.minY), room.maxY) : bounds.midY)
         image.draw(in: CGRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2,
                               width: image.size.width, height: image.size.height),
                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

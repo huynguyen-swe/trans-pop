@@ -117,6 +117,9 @@ private final class FrameView: NSView {
     static let lineColor = NSColor(white: 1, alpha: 0.75)
     static let markColor = NSColor(white: 1, alpha: 0.95)
     static let hoverColor = NSColor(white: 1, alpha: 0.3)
+    /// The undrawn part of the band. Not fully transparent, or clicks there would pass through to the
+    /// video and the band could only be grabbed on its thin outline. 2 % black can't be seen on video.
+    static let grabColor = NSColor(white: 0, alpha: 0.02)
 
     override func draw(_ dirtyRect: NSRect) {
         let inner = localArea
@@ -124,30 +127,33 @@ private final class FrameView: NSView {
 
         let path = NSBezierPath(rect: band)
         path.append(NSBezierPath(rect: inner).reversed)
-        Self.bandColor.setFill()
+        Self.grabColor.setFill()
         path.fill()
         drawHoverHighlight(band: band, bandPath: path)
 
-        // The light line along the inside of the band.
-        Self.lineColor.setStroke()
-        let line = NSBezierPath(rect: inner.insetBy(dx: -0.5, dy: -0.5))
-        line.lineWidth = 1
-        line.stroke()
+        // The outline: a dark line, and a light hairline next to the area so it shows on black bars too.
+        let outline = LiveAreaGeometry.outlineWidth, hairline: CGFloat = 0.5
+        let outlinePath = NSBezierPath(rect: inner.insetBy(dx: -outline, dy: -outline))
+        outlinePath.append(NSBezierPath(rect: inner).reversed)
+        Self.bandColor.setFill()
+        outlinePath.fill()
+        let hairlinePath = NSBezierPath(rect: inner.insetBy(dx: -hairline, dy: -hairline))
+        hairlinePath.append(NSBezierPath(rect: inner).reversed)
+        Self.lineColor.setFill()
+        hairlinePath.fill()
 
-        // Corner marks: where a drag resizes.
+        // Corner marks on the outline: where a drag resizes.
         Self.markColor.setFill()
-        let mark = LiveAreaGeometry.cornerLength, thick: CGFloat = 2
-        let w = LiveAreaGeometry.bandWidth
-        let offset = (w - thick) / 2
-        for (x, y, dx, dy) in [(band.minX, band.maxY, 1.0, -1.0), (band.maxX, band.maxY, -1.0, -1.0),
-                               (band.minX, band.minY, 1.0, 1.0), (band.maxX, band.minY, -1.0, 1.0)] {
-            let cornerX = x + dx * offset, cornerY = y + dy * offset
-            NSRect(x: dx > 0 ? cornerX : cornerX - mark, y: dy > 0 ? cornerY : cornerY - thick, width: mark, height: thick).fill()
-            NSRect(x: dx > 0 ? cornerX : cornerX - thick, y: dy > 0 ? cornerY : cornerY - mark, width: thick, height: mark).fill()
+        let mark = LiveAreaGeometry.cornerMarkLength
+        let corners = inner.insetBy(dx: -outline, dy: -outline)
+        for (x, y, dx, dy) in [(corners.minX, corners.maxY, 1.0, -1.0), (corners.maxX, corners.maxY, -1.0, -1.0),
+                               (corners.minX, corners.minY, 1.0, 1.0), (corners.maxX, corners.minY, -1.0, 1.0)] {
+            NSRect(x: dx > 0 ? x : x - mark, y: dy > 0 ? y : y - outline, width: mark, height: outline).fill()
+            NSRect(x: dx > 0 ? x : x - outline, y: dy > 0 ? y : y - mark, width: outline, height: mark).fill()
         }
 
         drawStopButton(in: toLocal(LiveAreaGeometry.stopButtonRect(for: area)))
-        drawHoverHint(inside: inner)
+        drawHoverHint()
     }
 
     /// The whole band brightens over an edge (a drag moves the area), only the corner over a corner.
@@ -170,16 +176,12 @@ private final class FrameView: NSView {
         }
     }
 
-    /// A move or resize sign next to the pointer, inside the area so it stays in this window.
-    private func drawHoverHint(inside inner: CGRect) {
-        guard let hover, let image = LiveCursors.hint(for: hover.zone) else { return }
+    /// The move or resize sign on the corner, or on the edge under the pointer.
+    private func drawHoverHint() {
+        guard let hover, let image = LiveCursors.hint(for: hover.zone),
+              let screenCenter = LiveAreaGeometry.hintCenter(for: hover.zone, pointer: hover.point, area: area) else { return }
         let origin = LiveAreaGeometry.frameWindowRect(for: area).origin
-        let pointer = CGPoint(x: hover.point.x - origin.x, y: hover.point.y - origin.y)
-        let room = inner.insetBy(dx: image.size.width / 2 + 2, dy: image.size.height / 2 + 2)
-        guard room.width >= 0, room.height >= 0 else { return }
-        let offset = LiveCursors.hintOffset
-        let center = CGPoint(x: min(max(pointer.x + offset.dx, room.minX), room.maxX),
-                             y: min(max(pointer.y + offset.dy, room.minY), room.maxY))
+        let center = CGPoint(x: screenCenter.x - origin.x, y: screenCenter.y - origin.y)
         image.draw(in: CGRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2,
                               width: image.size.width, height: image.size.height))
     }
@@ -201,7 +203,7 @@ private final class FrameView: NSView {
         cross.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
         cross.move(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
         cross.line(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
-        cross.lineWidth = 1.6
+        cross.lineWidth = 1.2
         cross.lineCapStyle = .round
         Self.markColor.setStroke()
         cross.stroke()
@@ -321,9 +323,6 @@ enum LiveCursors {
 
     static let widthResize: NSCursor = .columnResize(directions: .all)
 
-    /// Where a hover sign sits from the pointer: below and to the right, like a pointer's badge.
-    static let hintOffset = CGVector(dx: 16, dy: -16)
-
     /// The sign drawn next to the pointer while hovering a part that can be dragged: white arrows on a
     /// dark disc, visible on any video.
     static func hint(for zone: LiveAreaGeometry.FrameZone) -> NSImage? {
@@ -341,7 +340,7 @@ enum LiveCursors {
     static let widthHint = hint(symbol: "arrow.left.and.right")
 
     private static func hint(symbol name: String) -> NSImage {
-        let size = NSSize(width: 22, height: 22)
+        let size = NSSize(width: LiveAreaGeometry.hintDiameter, height: LiveAreaGeometry.hintDiameter)
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [.white])))
         return NSImage(size: size, flipped: false) { bounds in

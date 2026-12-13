@@ -187,7 +187,8 @@ nonisolated enum TranslationEngineKind: String, CaseIterable, Sendable {
     var other: TranslationEngineKind { self == .google ? .apple : .google }
 }
 
-/// The engine for live translation of a screen area (plan 10).
+/// The engine for live translation of a screen area (plan 10). Apple is the default (2026-12-13):
+/// a film means one request per subtitle line, and Apple sends none.
 nonisolated enum LiveEngineChoice: String, CaseIterable, Sendable {
     /// The Translation engine with its fallback, as for ⌥D.
     case sameAsTranslation

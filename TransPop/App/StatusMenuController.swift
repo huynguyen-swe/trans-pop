@@ -13,7 +13,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// "No text selected" above the actions, shown when the frontmost app has nothing selected
     /// (the selection items are dimmed then, as in the action menu).
     private let noSelectionItem = NSMenuItem.sectionHeader(title: "No text selected")
-    /// "Translate screen area live…", or "Stop live translation" while it runs (plan 10).
+    /// "Live translate screen area…", or "Stop live translation" while it runs (plan 10).
     private let liveItem = NSMenuItem()
     /// One item per action, in `AppAction` order.
     private var actionItems: [AppAction: NSMenuItem] = [:]
@@ -82,7 +82,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         button.toolTip = MenuBarIcon.accessibilityDescription(updateBadge: showsUpdateBadge, live: showsLive)
     }
 
-    static let startLiveTitle = "Translate screen area live…"
+    static let startLiveTitle = "Live translate screen area…"
     static let stopLiveTitle = "Stop live translation"
 
     // MARK: - NSMenuDelegate
@@ -151,6 +151,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
 
+        // Apart from the one-off actions above: it keeps running until stopped.
+        menu.addItem(.separator())
         liveItem.title = Self.startLiveTitle
         liveItem.target = self
         liveItem.action = #selector(toggleLive)

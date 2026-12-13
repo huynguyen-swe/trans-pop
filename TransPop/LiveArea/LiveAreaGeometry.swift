@@ -7,18 +7,26 @@ import CoreGraphics
 nonisolated enum LiveAreaGeometry {
     // MARK: Design sizes (points)
 
-    /// The frame's band around the area: drawn just outside it, so it never covers the text being read.
-    /// The band is where the frame takes the mouse: the window server passes clicks on the frame
-    /// window's transparent pixels (the inside) through to the window below.
+    /// The frame's band around the area, just outside it, so it never covers the text being read: where
+    /// the frame takes the mouse. Only `outlineWidth` of it is drawn; the rest is filled almost
+    /// transparent (`LiveAreaFrame`), because the window server passes clicks on fully transparent
+    /// pixels (the inside) through to the window below.
     static let bandWidth: CGFloat = 6
+    /// The visible outline: a dark line with a light hairline inside it, next to the area.
+    static let outlineWidth: CGFloat = 2
+    /// The corner marks along each edge (a drag on them resizes).
+    static let cornerMarkLength: CGFloat = 10
     /// How far from a corner, along each edge, a drag resizes instead of moving.
     static let cornerLength: CGFloat = 18
-    /// The round stop button, just outside the area's top-right corner.
-    static let stopButtonDiameter: CGFloat = 18
-    /// The space between the band and the stop button.
+    /// The round stop button, just outside the area's top-right corner (70 % of its first 18 pt).
+    static let stopButtonDiameter: CGFloat = 12.6
+    /// The space between the visible outline and the stop button.
     static let stopButtonGap: CGFloat = 2
     /// The smallest area: its corners' resize zones must not overlap.
     static let minimumAreaSize = CGSize(width: cornerLength * 2, height: cornerLength * 2)
+    /// The move or resize sign shown while hovering: a disc this wide, centered on the corner or
+    /// on the edge under the pointer, so the pointer looks like it presses it.
+    static let hintDiameter: CGFloat = 22
     /// How far into the translation box from its left or right side a drag changes its width.
     static let boxEdgeWidth: CGFloat = 6
 
@@ -41,15 +49,36 @@ nonisolated enum LiveAreaGeometry {
         area.insetBy(dx: -bandWidth, dy: -bandWidth)
     }
 
+    /// Just off the visible outline's top-right corner. It overlaps the corner's grab zone a little;
+    /// the button wins there (`zone(at:area:)` checks it first).
     static func stopButtonRect(for area: CGRect) -> CGRect {
-        let band = bandRect(around: area)
-        return CGRect(x: band.maxX + stopButtonGap, y: band.maxY + stopButtonGap,
-                      width: stopButtonDiameter, height: stopButtonDiameter)
+        CGRect(x: area.maxX + outlineWidth + stopButtonGap, y: area.maxY + outlineWidth + stopButtonGap,
+               width: stopButtonDiameter, height: stopButtonDiameter)
     }
 
-    /// The frame window: the band and the stop button.
+    /// The frame window: the band with room around it for the hover sign, and the stop button.
+    /// The room is transparent while no sign shows, so it passes clicks through.
     static func frameWindowRect(for area: CGRect) -> CGRect {
-        bandRect(around: area).union(stopButtonRect(for: area))
+        bandRect(around: area).insetBy(dx: -hintDiameter / 2, dy: -hintDiameter / 2).union(stopButtonRect(for: area))
+    }
+
+    /// Where the hover sign sits: on the corner, or on the edge where the pointer is, in the band's middle.
+    static func hintCenter(for zone: FrameZone, pointer: CGPoint, area: CGRect) -> CGPoint? {
+        let band = bandRect(around: area)
+        let left = band.minX + bandWidth / 2, right = band.maxX - bandWidth / 2
+        let top = band.maxY - bandWidth / 2, bottom = band.minY + bandWidth / 2
+        switch zone {
+        case .corner(.topLeft): return CGPoint(x: left, y: top)
+        case .corner(.topRight): return CGPoint(x: right, y: top)
+        case .corner(.bottomLeft): return CGPoint(x: left, y: bottom)
+        case .corner(.bottomRight): return CGPoint(x: right, y: bottom)
+        case .edge:
+            if pointer.y >= area.maxY { return CGPoint(x: min(max(pointer.x, left), right), y: top) }
+            if pointer.y < area.minY { return CGPoint(x: min(max(pointer.x, left), right), y: bottom) }
+            return CGPoint(x: pointer.x < area.minX ? left : right, y: pointer.y)
+        case .stopButton, .none:
+            return nil
+        }
     }
 
     static func zone(at point: CGPoint, area: CGRect) -> FrameZone {

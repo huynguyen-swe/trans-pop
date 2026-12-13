@@ -22,6 +22,14 @@ struct SettingsView: View {
 
     static let updatesSectionID = "updates"
 
+    /// Yellow warning text: the system yellow in dark mode, a darker yellow in light mode, where the
+    /// system yellow is too pale to read on the form.
+    static let warningColor = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? .systemYellow
+            : NSColor(srgbRed: 0.6, green: 0.45, blue: 0, alpha: 1)
+    })
+
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 
     private var preferences: TranslationPreferences { settings.preferences }
@@ -115,7 +123,16 @@ struct SettingsView: View {
                     }
                 } label: {
                     Text("Engine")
-                    Text("Apple translates on this Mac; Google gets one request per subtitle line.")
+                    let usesGoogle = settings.liveUsesGoogle(appleInstalled: appleAvailability == .installed)
+                    if settings.liveEngine == .apple, appleAvailability != .installed {
+                        Text("Apple can't translate \(preferences.source.displayName) → \(preferences.target.displayName) on this Mac yet, so the Translation engine is used.")
+                    } else if !usesGoogle {
+                        Text("Apple translates on this Mac; Google gets one request per subtitle line.")
+                    }
+                    if usesGoogle {
+                        Text("\(Image(systemName: "exclamationmark.triangle.fill")) Live translation asks Google for every new subtitle line, so Google may limit TransPop for a while during a long video. Apple has no limit.")
+                            .foregroundStyle(Self.warningColor)
+                    }
                 }
                 Picker(selection: $settings.liveDisplay) {
                     ForEach(LiveDisplay.allCases, id: \.self) { display in
@@ -214,9 +231,6 @@ struct SettingsView: View {
     private func refreshAppleAvailability() async {
         let availability = await apple.availability(from: preferences.source, to: preferences.target)
         appleAvailability = availability
-        if settings.liveEngine == .apple, availability != .installed {
-            settings.liveEngine = .sameAsTranslation
-        }
         if preferences.engine == .apple, availability != .installed {
             settings.fallBackToGoogle(
                 reason: "Apple isn't available for \(preferences.source.displayName) → \(preferences.target.displayName), so Google is used."

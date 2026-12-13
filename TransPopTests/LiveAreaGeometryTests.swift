@@ -31,11 +31,28 @@ struct LiveAreaGeometryTests {
 
     @Test func theStopButtonSitsOutsideTheTopRightCorner() {
         let button = G.stopButtonRect(for: area)
-        #expect(button.minX > G.bandRect(around: area).maxX)
-        #expect(button.minY > G.bandRect(around: area).maxY)
+        #expect(button.minX > area.maxX + G.outlineWidth)
+        #expect(button.minY > area.maxY + G.outlineWidth)
         #expect(G.zone(at: CGPoint(x: button.midX, y: button.midY), area: area) == .stopButton)
         #expect(G.frameWindowRect(for: area).contains(button))
         #expect(G.frameWindowRect(for: area).contains(G.bandRect(around: area)))
+    }
+
+    @Test func theHoverSignSitsOnTheCornerOrUnderThePointerOnTheEdge() {
+        let half = G.bandWidth / 2
+        #expect(G.hintCenter(for: .corner(.topLeft), pointer: CGPoint(x: 97, y: 203), area: area) == CGPoint(x: 100 - half, y: 200 + half))
+        #expect(G.hintCenter(for: .corner(.bottomRight), pointer: CGPoint(x: 503, y: 97), area: area) == CGPoint(x: 500 + half, y: 100 - half))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 300, y: 204), area: area) == CGPoint(x: 300, y: 200 + half))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 250, y: 96), area: area) == CGPoint(x: 250, y: 100 - half))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 96, y: 150), area: area) == CGPoint(x: 100 - half, y: 150))
+        #expect(G.hintCenter(for: .edge, pointer: CGPoint(x: 504, y: 130), area: area) == CGPoint(x: 500 + half, y: 130))
+        #expect(G.hintCenter(for: .stopButton, pointer: .zero, area: area) == nil)
+    }
+
+    @Test func theFrameWindowHasRoomForTheSignAroundTheBand() {
+        let window = G.frameWindowRect(for: area)
+        let room = G.bandRect(around: area).insetBy(dx: -G.hintDiameter / 2, dy: -G.hintDiameter / 2)
+        #expect(window.contains(room))
     }
 
     @Test func resizingKeepsTheOppositeCorner() {
