@@ -90,7 +90,10 @@ final class LiveAreaSession {
                 continue
             }
             guard !hasEnded else { return }
-            guard let change = tracker.observe(lines.map(\.text).joined(separator: "\n")) else { continue }
+            let read = lines.map(\.text).joined(separator: "\n")
+            log.info("live read: \(read.replacingOccurrences(of: "\n", with: " | "))")
+            guard let change = tracker.observe(read) else { continue }
+            log.info("live change: \(change)")
             switch change {
             case .clear:
                 translation?.cancel()
@@ -138,7 +141,9 @@ final class LiveAreaSession {
         let frameWindow = frame.windowNumber
         let original = display() == .translationAndOriginal ? text : nil
         let checks = translator.checksSensitiveText()
+        let log = self.log
         translation = Task { [weak self, translator] in
+            let started = ContinuousClock.now
             let outgoing = Self.outgoing(for: text, checksSensitiveText: checks, sendsOffMac: await translator.sendsOffMac())
             guard outgoing != .nothing else {
                 if !Task.isCancelled { self?.box.hide() }
@@ -154,9 +159,11 @@ final class LiveAreaSession {
                     translated = SensitiveTextMask.restore(try await translator.translateFlagged(masked.text), from: masked) ?? text
                 case .nothing: return
                 }
+                log.info("live translated in \(ContinuousClock.now - started), cancelled \(Task.isCancelled): \(translated)")
                 guard !Task.isCancelled, let self, !self.hasEnded else { return }
                 self.box.show(translated, original: original, fontSize: fontSize, below: frameWindow)
             } catch {
+                log.error("live translate failed after \(ContinuousClock.now - started), cancelled \(Task.isCancelled): \(error)")
                 guard !Task.isCancelled, let self, !self.hasEnded, !(error is CancellationError) else { return }
                 self.box.show(error.localizedDescription, original: original, fontSize: fontSize, secondary: true, below: frameWindow)
             }
