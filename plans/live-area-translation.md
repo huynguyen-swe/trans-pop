@@ -49,7 +49,7 @@ Added on 2026-12-13, with the user:
    - No text in the area: the translation box hides, so the video shows. The area's frame stays.
    - Frames that ScreenCaptureKit marks as unchanged (frame status `.idle`) aren't read at all, so a paused video costs almost nothing.
 5. **Translate.** The usual pipeline with the chosen engine: `TextPreprocessor`, the sensitive text check (cheap, per line), `TranslationService`, the cache. Subtitles repeat ("Yes.", "What?"), so the cache matters here.
-   - Text the check flags is never sent; the box hides, so the original shows (no prompt, since nobody is looking at a popup during a video).
+   - Text the check flags goes "Hide it and send" without asking (changed 2026-12-13, at first it wasn't sent at all): placeholders for the flagged parts, the live engine alone, no cache, the parts put back; the original shows if a placeholder can't be put back. With Apple it isn't hidden. The check takes ~30 µs a line, once per new text.
    - Single words don't ask for dictionary data: the box shows only the translation.
    - While Vision prepares its models after a launch (12–30 s the first time), the box says "Preparing text recognition…". A failed translation shows its error in gray in the box.
    - Only the newest text counts. A translation that arrives after the text changed again is dropped, and the request for an outdated text is cancelled.

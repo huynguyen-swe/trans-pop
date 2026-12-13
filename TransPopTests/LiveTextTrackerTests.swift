@@ -93,4 +93,35 @@ struct LiveAreaSessionTests {
         #expect(LiveAreaSession.fontSize(for: lines, areaHeight: 100) == 50)
         #expect(LiveAreaSession.fontSize(for: [], areaHeight: 100) == 0)
     }
+
+    // A test card number: 16 digits that pass the Luhn check.
+    static let card = "4111 1111 1111 1111"
+
+    @Test func ordinaryTextGoesAsItIs() {
+        #expect(LiveAreaSession.outgoing(for: "Where were you?", checksSensitiveText: true, sendsOffMac: true) == .plain("Where were you?"))
+    }
+
+    @Test func withTheCheckOffEverythingGoesAsItIs() {
+        let text = "My card is \(Self.card) okay"
+        #expect(LiveAreaSession.outgoing(for: text, checksSensitiveText: false, sendsOffMac: true) == .plain(text))
+    }
+
+    @Test func flaggedTextForGoogleIsHiddenAndSent() {
+        let outgoing = LiveAreaSession.outgoing(for: "My card is \(Self.card) okay", checksSensitiveText: true, sendsOffMac: true)
+        guard case .hidden(let masked) = outgoing else {
+            Issue.record("expected hidden, got \(outgoing)")
+            return
+        }
+        #expect(masked.text == "My card is [[1]] okay")
+        #expect(SensitiveTextMask.restore("Thẻ của tôi là [[1]] nhé", from: masked) == "Thẻ của tôi là \(Self.card) nhé")
+    }
+
+    @Test func flaggedTextForAnEngineOnTheMacNeedsNoHiding() {
+        let text = "My card is \(Self.card) okay"
+        #expect(LiveAreaSession.outgoing(for: text, checksSensitiveText: true, sendsOffMac: false) == .flaggedOnMac(text))
+    }
+
+    @Test func onlySensitiveTextSendsNothing() {
+        #expect(LiveAreaSession.outgoing(for: Self.card, checksSensitiveText: true, sendsOffMac: true) == .nothing)
+    }
 }

@@ -885,15 +885,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?) {
         let screen = (NSScreen.screens.first { $0.frame.intersects(selected) } ?? NSScreen.main)?.frame ?? selected
         let area = LiveAreaGeometry.atLeastMinimumSize(selected, within: screen)
-        let session = LiveAreaSession(
-            area: area, languages: languages,
+        let translator = LiveTranslator(
             translate: { [service, settings] text in
                 guard let prepared = TextPreprocessor.prepare(text) else { return "" }
                 return try await service.translate(prepared, preferences: settings.livePreferences, dictionary: false).translation.text
             },
-            display: { [settings] in settings.liveDisplay },
+            translateFlagged: { [service, settings] text in
+                guard let prepared = TextPreprocessor.prepare(text) else { return "" }
+                let preferences = settings.livePreferences
+                return try await service.translateFlagged(prepared, engine: preferences.engine, preferences: preferences).translation.text
+            },
+            sendsOffMac: { [settings] in settings.livePreferences.engine == .google },
             checksSensitiveText: { [settings] in settings.checksSensitiveText }
         )
+        let session = LiveAreaSession(area: area, languages: languages, translator: translator,
+                                      display: { [settings] in settings.liveDisplay })
         session.onEnd = { [weak self, weak session] error in
             guard let self, self.liveSession === session else { return }
             self.liveSession = nil

@@ -3,16 +3,27 @@ import AppKit
 /// One run of live translation (plan 10): the area's frame, the translation box, the capture
 /// stream, and the loop that reads each frame, notices when the text changes and translates it.
 /// Only the newest text counts: a translation still on its way when the text changes is cancelled.
+/// How live translation translates, with the user's settings (given by the app).
+struct LiveTranslator {
+    /// The usual path: the live engine, its fallback, the cache.
+    var translate: @MainActor (String) async throws -> String
+    /// Text the sensitive text check flagged: the live engine alone, no cache
+    /// (`TranslationService.translateFlagged`).
+    var translateFlagged: @MainActor (String) async throws -> String
+    /// Whether that engine sends text off the Mac (Google). Apple doesn't, so its text needs no hiding.
+    var sendsOffMac: @MainActor () -> Bool
+    /// Settings → Privacy → Check for sensitive text before sending.
+    var checksSensitiveText: @MainActor () -> Bool
+}
+
 @MainActor
 final class LiveAreaSession {
-    typealias Translate = @MainActor (String) async throws -> String
 
     private let frame: LiveAreaFrame
     private let box: LiveTranslationBox
     private let languages: [Locale.Language]?
-    private let translate: Translate
+    private let translator: LiveTranslator
     private let display: () -> LiveDisplay
-    private let checksSensitiveText: () -> Bool
     private var stream: LiveAreaStream?
     private var tracker = LiveTextTracker()
     private var readLoop: Task<Void, Never>?
@@ -26,17 +37,14 @@ final class LiveAreaSession {
 
     /// - Parameters:
     ///   - languages: What to read, from "Translate from" (`TextRecognizer.recognitionLanguages`).
-    ///   - translate: Translates one text with the user's settings.
+    ///   - translator: Translates one text with the user's settings.
     ///   - display: The "Show" setting, read for each new text.
-    ///   - checksSensitiveText: The Privacy setting, read for each new text.
-    init(area: CGRect, languages: [Locale.Language]?, translate: @escaping Translate,
-         display: @escaping () -> LiveDisplay, checksSensitiveText: @escaping () -> Bool) {
+    init(area: CGRect, languages: [Locale.Language]?, translator: LiveTranslator, display: @escaping () -> LiveDisplay) {
         frame = LiveAreaFrame(area: area)
         box = LiveTranslationBox(area: area)
         self.languages = languages
-        self.translate = translate
+        self.translator = translator
         self.display = display
-        self.checksSensitiveText = checksSensitiveText
     }
 
     var area: CGRect { frame.area }
@@ -103,19 +111,49 @@ final class LiveAreaSession {
         return heights[heights.count / 2] * areaHeight
     }
 
+    /// What goes to the engine for a new text.
+    enum Outgoing: Equatable {
+        /// The text as it is, the usual way.
+        case plain(String)
+        /// Flagged text for an engine on this Mac: as it is, but no cache and no fallback to Google.
+        case flaggedOnMac(String)
+        /// Flagged text for Google: the sensitive parts replaced by placeholders and put back in the
+        /// answer ("Hide it and send", chosen without asking: nobody watches a prompt during a video).
+        case hidden(MaskedText)
+        /// Nothing but sensitive parts: nothing to send.
+        case nothing
+    }
+
+    static func outgoing(for text: String, checksSensitiveText: Bool, sendsOffMac: Bool) -> Outgoing {
+        guard checksSensitiveText else { return .plain(text) }
+        let findings = SensitiveTextDetector.findings(in: text)
+        guard !findings.isEmpty else { return .plain(text) }
+        guard sendsOffMac else { return .flaggedOnMac(text) }
+        let masked = SensitiveTextMask.hide(text, findings: findings)
+        return masked.isOnlyPlaceholders ? .nothing : .hidden(masked)
+    }
+
     private func show(_ text: String, fontSize: CGFloat) {
         translation?.cancel()
-        // Text that looks like a password, key or card number is never sent; the original stays visible.
-        guard !checksSensitiveText() || SensitiveTextDetector.findings(in: text).isEmpty else {
-            log.info("live: sensitive text not translated")
+        let outgoing = Self.outgoing(for: text, checksSensitiveText: translator.checksSensitiveText(),
+                                     sendsOffMac: translator.sendsOffMac())
+        if outgoing == .nothing {
             box.hide()
             return
         }
         let frameWindow = frame.windowNumber
         let original = display() == .translationAndOriginal ? text : nil
-        translation = Task { [weak self, translate] in
+        translation = Task { [weak self, translator] in
             do {
-                let translated = try await translate(text)
+                let translated: String
+                switch outgoing {
+                case .plain(let text): translated = try await translator.translate(text)
+                case .flaggedOnMac(let text): translated = try await translator.translateFlagged(text)
+                case .hidden(let masked):
+                    // A placeholder the engine dropped or repeated can't be put back: show the original then.
+                    translated = SensitiveTextMask.restore(try await translator.translateFlagged(masked.text), from: masked) ?? text
+                case .nothing: return
+                }
                 guard !Task.isCancelled, let self, !self.hasEnded else { return }
                 self.box.show(translated, original: original, fontSize: fontSize, below: frameWindow)
             } catch {
