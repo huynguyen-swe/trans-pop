@@ -61,7 +61,7 @@ enum ScreenAreaCapture {
         )
     }
 
-    private static func isPermissionError(_ error: Error) -> Bool {
+    static func isPermissionError(_ error: Error) -> Bool {
         let error = error as NSError
         return error.domain == SCStreamErrorDomain && error.code == SCStreamError.Code.userDeclined.rawValue
     }

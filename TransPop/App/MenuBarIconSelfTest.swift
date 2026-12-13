@@ -1,12 +1,12 @@
 #if DEBUG
 import AppKit
 
-/// `--selftest-menubar-icon [--update-badge] --snapshot <png>` (debug builds
+/// `--selftest-menubar-icon [--update-badge] [--live] --snapshot <png>` (debug builds
 /// only): the menu bar icon on a light and a dark menu bar, at its real size (2x pixels) and enlarged,
 /// tinted the way macOS tints a template image. To compare drawings; the real menu bar is the final check.
 enum MenuBarIconSelfTest {
-    static func writeSnapshot(updateBadge: Bool, to url: URL) {
-        let icon = MenuBarIcon.make(updateBadge: updateBadge)
+    static func writeSnapshot(updateBadge: Bool, live: Bool = false, to url: URL) {
+        let icon = MenuBarIcon.make(updateBadge: updateBadge, live: live)
         let iconSize = icon.size
         let cell = NSSize(width: 44, height: 24)
         let enlarged: CGFloat = 4

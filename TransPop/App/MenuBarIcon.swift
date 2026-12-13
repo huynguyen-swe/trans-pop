@@ -12,37 +12,65 @@ enum MenuBarIcon {
     /// With the important update badge: 2 pt wider, for the badge's right half.
     static let sizeWithUpdateBadge = NSSize(width: 20, height: 16)
 
+    /// Each badge sticks out 2 pt on its side: the update badge on the right, the live badge on the left.
+    static func size(updateBadge: Bool, live: Bool) -> NSSize {
+        NSSize(width: size.width + (updateBadge ? 2 : 0) + (live ? 2 : 0), height: size.height)
+    }
+
     /// The drawing uses a 36 × 32 grid (2 units per point), top-left origin. With `updateBadge`, a solid
     /// circle with an up arrow cut out of it sits on the popup's top-right corner, in a round notch cut
     /// out of the popup with a thin gap around it: an important update is waiting in the menu (see
     /// `UpdateController.showsImportantBadge`).
-    static func make(updateBadge: Bool = false) -> NSImage {
-        let image = NSImage(size: updateBadge ? sizeWithUpdateBadge : size, flipped: true) { _ in
+    ///
+    /// With `live`, live translation of a screen area is running (plan 10): the same kind of badge on
+    /// the popup's top-left corner, with three level bars cut out of it (something running). The image
+    /// is 2 pt wider on the left and the drawing moves right by as much.
+    static func make(updateBadge: Bool = false, live: Bool = false) -> NSImage {
+        let image = NSImage(size: size(updateBadge: updateBadge, live: live), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: size.width / 36, y: size.height / 32)
+            if live { context.translateBy(x: liveShift, y: 0) }
             NSColor.black.set()
 
             stroke(letterA(), width: 2.0)
             popup().fill()
-            if updateBadge {
+            var centers: [NSPoint] = []
+            if updateBadge { centers.append(badgeCenter) }
+            if live { centers.append(liveBadgeCenter) }
+            for center in centers {
                 context.setBlendMode(.clear)
-                circle(radius: badgeRadius + badgeGap).fill()
+                circle(at: center, radius: badgeRadius + badgeGap).fill()
                 context.setBlendMode(.normal)
-                circle(radius: badgeRadius).fill()
+                circle(at: center, radius: badgeRadius).fill()
             }
 
-            // 文 and the arrow are cut out, so the menu bar shows through them.
+            // 文 and the badges' symbols are cut out, so the menu bar shows through them.
             context.setBlendMode(.clear)
             stroke(wen(), width: 1.9)
             if updateBadge { stroke(arrow(), width: 1.8) }
+            if live { stroke(levelBars(), width: 1.6) }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = updateBadge ? "TransPop, update available" : "TransPop"
+        image.accessibilityDescription = accessibilityDescription(updateBadge: updateBadge, live: live)
         return image
     }
 
+    static func accessibilityDescription(updateBadge: Bool, live: Bool) -> String {
+        switch (updateBadge, live) {
+        case (false, false): "TransPop"
+        case (true, false): "TransPop, update available"
+        case (false, true): "TransPop, live translation on"
+        case (true, true): "TransPop, live translation on, update available"
+        }
+    }
+
     // MARK: - Shapes (36 × 32 grid)
+
+    /// The live badge mirrors the update badge across the popup's middle (x 18): on its top-left corner.
+    static let liveBadgeCenter = NSPoint(x: 36 - badgeCenter.x, y: badgeCenter.y)
+    /// How far the drawing moves right when the live badge is on (2 pt), so the badge's left half fits.
+    static let liveShift: CGFloat = 4
 
     private static func letterA() -> NSBezierPath {
         let path = NSBezierPath()
@@ -91,6 +119,17 @@ enum MenuBarIcon {
         return path
     }
 
+    /// Three bars of different heights, like a level meter, cut out of the live badge.
+    private static func levelBars() -> NSBezierPath {
+        let c = liveBadgeCenter
+        let path = NSBezierPath()
+        for (dx, half) in [(-2.8, 1.6), (0.0, 3.4), (2.8, 2.3)] as [(CGFloat, CGFloat)] {
+            path.move(to: NSPoint(x: c.x + dx, y: c.y - half))
+            path.line(to: NSPoint(x: c.x + dx, y: c.y + half))
+        }
+        return path
+    }
+
     /// The badge: 7 pt across, centered on the popup's top-right corner (the popup spans 5…31 ×
     /// 17.3…32), in the space right of the A, its right side 0.5 pt inside the wider image. The notch
     /// around it (0.75 pt) leaves 文 and the A whole: about 1 pt from 文's top bar, 0.5 pt from the A's foot.
@@ -99,9 +138,8 @@ enum MenuBarIcon {
     /// The ring cut out of the popup around the badge.
     static let badgeGap: CGFloat = 1.5
 
-    private static func circle(radius: CGFloat) -> NSBezierPath {
-        NSBezierPath(ovalIn: NSRect(x: badgeCenter.x - radius, y: badgeCenter.y - radius,
-                                    width: radius * 2, height: radius * 2))
+    private static func circle(at center: NSPoint, radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 
     /// The up arrow cut out of the badge: a shaft and a head, round caps like the A.

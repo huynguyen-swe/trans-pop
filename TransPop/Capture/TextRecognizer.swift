@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreVideo
 import Foundation
 import Vision
 
@@ -40,6 +41,33 @@ nonisolated enum TextRecognizer {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
+    }
+
+    /// One line read from a live area frame (plan 10).
+    struct Line: Equatable, Sendable {
+        var text: String
+        /// The line's height as a fraction of the frame's height.
+        var height: CGFloat
+    }
+
+    /// Reads the lines in a live area frame, top to bottom, with Vision's line recognizer: as exact
+    /// as the document recognizer on subtitles at the same cost, and it gives each line's height
+    /// (measured 2026-12-13, plan 10 → "M0 results"). `languages` come from `recognitionLanguages`.
+    static func readLines(_ frame: sending CVPixelBuffer, languages: [Locale.Language]?) async throws -> [Line] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        if let languages {
+            request.recognitionLanguages = languages
+        } else {
+            request.automaticallyDetectsLanguage = true
+        }
+        return try await request.perform(on: frame)
+            .sorted { $0.boundingBox.origin.y > $1.boundingBox.origin.y }
+            .compactMap { observation in
+                guard let text = observation.topCandidates(1).first?.string else { return nil }
+                return Line(text: text, height: observation.boundingBox.height)
+            }
     }
 
     static var supportedLanguages: [Locale.Language] {

@@ -25,13 +25,14 @@ Added on 2026-12-13, with the user:
 
 6. **The area is a visible frame that can be resized and moved.**
    - A dark rectangle outline marks the area on the screen. It has a thin light inner line, so it stays visible on black letterbox bars too.
-   - Dragging a corner resizes the area (diagonal resize cursor).
-   - Hovering over an edge shows the move cursor (four arrows); dragging the edge moves the area.
+   - Dragging a corner resizes the area.
+   - Dragging an edge moves the area.
+   - Hovering shows what a drag would do (see "Pointer and focus" below: the pointer itself can't change while TransPop is in the background).
    - The inside of the frame lets clicks through to the video.
 7. **The translation box is separate and can be moved and resized.**
    - It is anchored at its top-left corner. By default that corner is the area's top-left corner, so the translation covers the original.
    - Dragging anywhere inside the box moves it.
-   - Its width starts equal to the area's width. Dragging its left or right edge changes the width (left-right resize cursor).
+   - Its width starts equal to the area's width. Dragging its left or right edge changes the width.
    - Its height follows the translation's length; it grows downward from the anchor.
 8. **Nothing is saved between runs.** Each start begins with the box over the area.
 
@@ -48,6 +49,9 @@ Added on 2026-12-13, with the user:
    - No text in the area: the translation box hides, so the video shows. The area's frame stays.
    - Frames that ScreenCaptureKit marks as unchanged (frame status `.idle`) aren't read at all, so a paused video costs almost nothing.
 5. **Translate.** The usual pipeline with the chosen engine: `TextPreprocessor`, the sensitive text check (cheap, per line), `TranslationService`, the cache. Subtitles repeat ("Yes.", "What?"), so the cache matters here.
+   - Text the check flags is never sent; the box hides, so the original shows (no prompt, since nobody is looking at a popup during a video).
+   - Single words don't ask for dictionary data: the box shows only the translation.
+   - While Vision prepares its models after a launch (12–30 s the first time), the box says "Preparing text recognition…". A failed translation shows its error in gray in the box.
    - Only the newest text counts. A translation that arrives after the text changed again is dropped, and the request for an outdated text is cancelled.
 6. **Show.** Two borderless, non-activating panels: the **area frame** and the **translation box** (see "Area and box" below).
    - Both sit above full-screen videos: same level and Space behavior as the ⌥⇧D overlay, and they join full-screen Spaces.
@@ -61,15 +65,23 @@ Added on 2026-12-13, with the user:
 
 **Area frame**
 - An outline drawn just outside the captured rectangle, so it never covers the text being read. It is a TransPop window, so it is excluded from the frames like the box.
-- Mouse: only the outline, its corners and the stop button take clicks; the inside passes clicks through (pause, seek and the player's controls keep working). The grab zone along the outline is a little wider than the line drawn. AppKit has no public value for this, so its width is one named design constant, stated in the PR.
-- Corners: resize. Edges: move. The new rectangle goes to the stream (`sourceRect`) when the mouse is released, not during the drag, and the text tracker starts over.
-- Minimum size: the same as the ⌥⇧D selection.
+- Mouse: only the band, its corners and the stop button take clicks; the inside passes clicks through (pause, seek and the player's controls keep working). The window server passes clicks on a window's transparent pixels to the window below, so the band (6 pt, `LiveAreaGeometry.bandWidth`) is what can be grabbed; `ignoresMouseEvents` is left unset, since setting it either way would turn that off.
+- Corners (18 pt along each edge): resize. Edges: move. The new rectangle goes to the stream (`updateConfiguration` with the new `sourceRect`) when the mouse is released, not during the drag, and the text tracker starts over.
+- The area stays on the display it was drawn on (a move or resize stops at its edges): the stream captures one display. To read another display, start again there.
+- Minimum size: 36 × 36 pt, so the corners' resize zones don't overlap. A smaller drawn area grows to it around its center.
 - When the box overlaps the frame, the frame's outline, corners and stop button stay on top, so they can always be grabbed.
+
+**Pointer and focus** (found in M1, 2026-12-13)
+- macOS lets only the active app change the pointer, and TransPop stays inactive so the video's app keeps the keyboard (Space, arrows). Cursor rects and `NSCursor.set()` from TransPop do nothing then.
+- So hovering draws the hint instead: over an edge the band brightens and a small dark disc with four arrows follows the pointer; over a corner only that corner brightens, with a diagonal arrow; over the stop button it brightens. In the box: four arrows inside, ↔ at its sides. Mouse-moved events come only while the pointer is over TransPop's windows, and the frame redraws only when the part under the pointer changes or the sign moves.
+- During a drag TransPop activates (`LiveDragFocus`), so the real pointer shows the move or resize, and gives activation back to the video's app when the mouse is released.
+- Rejected: activating on hover, which would flip the video's app to inactive every time the pointer crosses the band, and could send a key press meant for the video to TransPop.
 
 **Translation box**
 - Anchor: top-left corner. Default: the area's top-left corner; width: the area's width.
 - Drag inside: move. Drag the left or right edge: change the width. The height is always computed from the text at the current width.
-- Minimum width: one word at the current text size.
+- Minimum width: the longest word of the current text, plus the padding.
+- Text size: the recognized lines' median height in points, kept within 13–40 pt. Solid near-black background (white 0.08), white text, centered, 6 pt corners.
 - Kept on screen: if the text would go below the screen's bottom edge, the box moves up just enough; the anchor the user set is kept, so it returns when the text is shorter.
 - Hidden while there is no text, so it can only be moved while a translation shows. A paused video keeps its subtitle, which is enough to move it.
 - Moving the area doesn't move the box, and moving the box doesn't change what is read.
@@ -84,7 +96,7 @@ Added on 2026-12-13, with the user:
   - "Stop live translation" in the menu bar menu (shown in place of the start item while running);
   - quitting the app.
   - It also stops when the area's display goes away or Screen Recording is turned off; the menu bar icon goes back to normal.
-- **Menu bar icon while running:** a variant of `MenuBarIcon`, chosen in M1 from snapshots and checked live in light and dark, as the update badge was. The variant has to work together with the important update badge.
+- **Menu bar icon while running:** a badge like the important update badge, mirrored onto the popup's top-left corner: a solid disc in a round notch with a thin gap, three level bars cut out of it (something running). The icon is 2 pt wider on the left. Both badges can show at once (22 pt wide). Chosen in M1 from snapshots over a plain dot (an orange dot would need a non-template image) and play or ring symbols.
 - One live area at a time. Starting again while one runs replaces it.
 
 ## Settings
@@ -126,7 +138,7 @@ New `LiveArea` folder:
 - `LiveAreaSession`: owns the stream, the change detection, the current task, the frame and the box.
 - `LiveAreaStream`: an `SCStream` wrapper delivering frames at the chosen rate. It updates its `sourceRect` when the area changes.
 - `LiveTextTracker`: normalization and the "same text twice" rule. Pure logic, unit-tested.
-- `LiveAreaFrame`: the area's outline panel: hit testing (outline, corners, inside), cursors, move and resize, the stop button.
+- `LiveAreaFrame`: the area's outline panel: hit testing (outline, corners, inside), hover signs, move and resize, the stop button.
 - `LiveTranslationBox`: the box panel: text layout, height from text, move, width resize, keeping it on screen.
 - `LiveAreaGeometry`: the pure rules for both (hit zones, resize from each corner and edge, minimum sizes, clamping to the screen). Unit-tested.
 
@@ -148,6 +160,7 @@ Changes elsewhere:
   - the menu bar items and icon state.
 - Self-tests:
   - `--selftest-live-area x,y,w,h [--seconds N]` runs a session on that area and prints each recognized text, its translation and its timings;
+  - `--selftest-live-start x,y,w,h` starts the real live translation on that area, as if it had been drawn;
   - snapshots of the frame, the box and the icon.
 - Live check: a real video with subtitles, light and dark mode, full-screen video, the frame on black bars, resizing and moving the area, moving and resizing the box, clicks through the inside, stopping each way.
 
@@ -195,7 +208,7 @@ Changes elsewhere:
   - Which Vision request reads subtitle lines best, in reading order.
   - The results decide the frame rate and are recorded here.
   - Done 2026-12-13; see "M0 results". Which video sources capture as black moved to M1's live check, since it needs the user's own streaming accounts.
-- **M1: live translation.**
+- **M1: live translation.** Built 2026-12-13; checked live with the test strip (frame, box, hover signs, drags, stop button).
   - Area selection, stream, change detection, translation, the box ("Translation only"), the start and stop menu items.
   - The area frame (resize, move, stop button), moving and resizing the box, and the menu bar icon variant (chosen from snapshots).
   - Tests.

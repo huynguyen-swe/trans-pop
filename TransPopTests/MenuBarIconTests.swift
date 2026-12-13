@@ -48,6 +48,33 @@ struct MenuBarIconTests {
         #expect(alpha(rep, 20, 21) < 0.2)
     }
 
+    /// The live badge mirrors the update badge on the popup's top-left corner; the drawing moves right
+    /// by `liveShift` (pixels below are grid units plus that shift).
+    @Test func liveTranslationAddsABadgeOnTheLeft() {
+        let live = MenuBarIcon.make(live: true)
+        #expect(live.isTemplate)
+        #expect(live.size == NSSize(width: 20, height: 16))
+        #expect(live.accessibilityDescription == "TransPop, live translation on")
+        let rep = render(live)
+        let shift = Int(MenuBarIcon.liveShift)
+        let c = MenuBarIcon.liveBadgeCenter
+        #expect(alpha(rep, Int(c.x) + shift - 5, Int(c.y)) > 0.9) // the disc, left of the bars
+        #expect(alpha(rep, Int(c.x) + shift, Int(c.y)) < 0.5) // the middle bar is cut out (1.6 units wide, so no pixel is fully clear)
+        #expect(alpha(rep, Int(c.x) + shift + 5, Int(c.y) + 5) < 0.2) // the notch's gap in the popup
+        #expect(alpha(rep, 8 + shift, 25) > 0.9) // the popup body is still there below the badge
+        #expect(alpha(rep, 17 + shift, 3) > 0.5) // the A, moved right
+    }
+
+    @Test func theLiveAndUpdateBadgesShowTogether() {
+        let both = MenuBarIcon.make(updateBadge: true, live: true)
+        #expect(both.size == NSSize(width: 22, height: 16))
+        #expect(both.accessibilityDescription == "TransPop, live translation on, update available")
+        let rep = render(both)
+        let shift = Int(MenuBarIcon.liveShift)
+        #expect(alpha(rep, Int(MenuBarIcon.liveBadgeCenter.x) + shift - 5, Int(MenuBarIcon.liveBadgeCenter.y)) > 0.9)
+        #expect(alpha(rep, Int(MenuBarIcon.badgeCenter.x) + shift + 5, Int(MenuBarIcon.badgeCenter.y)) > 0.9)
+    }
+
     @Test func theUpdateBadgeKeepsATemplateAndSaysSo() {
         let image = MenuBarIcon.make(updateBadge: true)
         #expect(image.isTemplate)

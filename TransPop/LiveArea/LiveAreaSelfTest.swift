@@ -6,7 +6,7 @@ import Vision
 /// `--selftest-live-area x,y,w,h` (plan 10, M0): runs live capture, reading and translation on that
 /// area (AppKit coordinates) with no UI and prints each change with its timings, then a summary.
 ///
-/// Options: `--seconds N` (default 30), `--fps N` (2), `--scale 1|2` (default: the display's),
+/// Options: `--seconds N` (default 30), `--fps N` (3), `--scale 1|2` (default: the display's),
 /// `--reader documents|accurate|fast` (documents), `--from <code>`, `--no-ocr` (capture only),
 /// `--no-translate`, `--overlay` (shows a TransPop window with its own text over the area after
 /// one second: that text must never be read).
@@ -22,7 +22,7 @@ enum LiveAreaSelfTest {
     static func run(area: CGRect, service: TranslationService, preferences savedPreferences: TranslationPreferences) {
         let seconds = argument("--seconds").flatMap(Double.init) ?? 30
         var options = LiveAreaStream.Options()
-        options.framesPerSecond = argument("--fps").flatMap(Int.init) ?? 2
+        options.framesPerSecond = argument("--fps").flatMap(Int.init) ?? options.framesPerSecond
         options.pixelScale = argument("--scale").flatMap(Double.init).map { CGFloat($0) }
         let reader = argument("--reader").flatMap(Reader.init) ?? .documents
         let reads = !CommandLine.arguments.contains("--no-ocr")

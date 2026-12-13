@@ -13,6 +13,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// "No text selected" above the actions, shown when the frontmost app has nothing selected
     /// (the selection items are dimmed then, as in the action menu).
     private let noSelectionItem = NSMenuItem.sectionHeader(title: "No text selected")
+    /// "Translate screen area live…", or "Stop live translation" while it runs (plan 10).
+    private let liveItem = NSMenuItem()
     /// One item per action, in `AppAction` order.
     private var actionItems: [AppAction: NSMenuItem] = [:]
     private let onAction: (AppAction) -> Void
@@ -21,11 +23,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let onUpdate: () -> Void
     private let onOpen: () -> Void
     private let selectionState: () -> SelectionPeek
+    private let isLiveRunning: () -> Bool
+    private let onLive: () -> Void
+    private var showsUpdateBadge = false
+    private var showsLive = false
 
     init(onAction: @escaping (AppAction) -> Void, onSettings: @escaping () -> Void,
          availableUpdate: @escaping () -> AppVersion?, onUpdate: @escaping () -> Void,
-         onOpen: @escaping () -> Void, selectionState: @escaping () -> SelectionPeek) {
+         onOpen: @escaping () -> Void, selectionState: @escaping () -> SelectionPeek,
+         isLiveRunning: @escaping () -> Bool, onLive: @escaping () -> Void) {
         self.selectionState = selectionState
+        self.isLiveRunning = isLiveRunning
+        self.onLive = onLive
         self.onAction = onAction
         self.onSettings = onSettings
         self.availableUpdate = availableUpdate
@@ -55,12 +64,26 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     /// The up arrow for an important update (see `UpdateController.showsImportantBadge`).
     func showUpdateBadge(_ shows: Bool) {
+        showsUpdateBadge = shows
+        updateIcon()
+    }
+
+    /// The live translation mark (see `MenuBarIcon.make(live:)`).
+    func showLiveTranslation(_ running: Bool) {
+        showsLive = running
+        updateIcon()
+    }
+
+    private func updateIcon() {
         guard let button = statusItem.button else { return }
         // Square like other icons normally; as wide as the image while the badge makes it wider.
-        statusItem.length = shows ? NSStatusItem.variableLength : NSStatusItem.squareLength
-        button.image = MenuBarIcon.make(updateBadge: shows)
-        button.toolTip = shows ? "TransPop, update available" : "TransPop"
+        statusItem.length = showsUpdateBadge ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        button.image = MenuBarIcon.make(updateBadge: showsUpdateBadge, live: showsLive)
+        button.toolTip = MenuBarIcon.accessibilityDescription(updateBadge: showsUpdateBadge, live: showsLive)
     }
+
+    static let startLiveTitle = "Translate screen area live…"
+    static let stopLiveTitle = "Stop live translation"
 
     // MARK: - NSMenuDelegate
 
@@ -82,6 +105,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         grantAccessibilityItem.isHidden = AccessibilityPermission.isTrusted
         grantScreenRecordingItem.isHidden = !ScreenRecordingPermission.hasUsedAreaTranslation() || ScreenRecordingPermission.isGranted
         grantSeparator.isHidden = grantAccessibilityItem.isHidden && grantScreenRecordingItem.isHidden
+        liveItem.title = isLiveRunning() ? Self.stopLiveTitle : Self.startLiveTitle
         let update = availableUpdate()
         updateItem.title = update.map(Self.updateTitle) ?? ""
         updateItem.isHidden = update == nil
@@ -127,6 +151,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(item)
         }
 
+        liveItem.title = Self.startLiveTitle
+        liveItem.target = self
+        liveItem.action = #selector(toggleLive)
+        menu.addItem(liveItem)
+
         menu.addItem(.separator())
 
         updateItem.target = self
@@ -159,6 +188,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func runAction(_ sender: NSMenuItem) {
         guard let action = actionItems.first(where: { $0.value === sender })?.key else { return }
         onAction(action)
+    }
+
+    @objc private func toggleLive() {
+        onLive()
     }
 
     @objc private func openSettings() {

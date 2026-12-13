@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
             onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) },
             onOpen: { [weak self] in self?.updater.markImportantSeen() },
-            selectionState: { [textGrabber] in textGrabber.peek() }
+            selectionState: { [textGrabber] in textGrabber.peek() },
+            isLiveRunning: { [weak self] in self?.liveSession != nil },
+            onLive: { [weak self] in self?.toggleLiveTranslation() }
         )
         self.statusMenu = statusMenu
         updater.start()
@@ -200,6 +202,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
+        // `--selftest-live-start x,y,w,h` starts live translation on that area, as if it had been drawn.
+        if let value = Self.argument(after: "--selftest-live-start") {
+            let numbers = value.split(separator: ",").compactMap { Double($0) }
+            if numbers.count == 4 {
+                let languages = (try? TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)) ?? nil
+                startLiveTranslation(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), languages: languages)
+            }
+        }
         // `--selftest-live-area x,y,w,h [options]` runs live translation of that area with no UI (plan 10).
         if let value = Self.argument(after: "--selftest-live-area") {
             let numbers = value.split(separator: ",").compactMap { Double($0) }
@@ -231,10 +241,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-menubar-icon [--update-badge] --snapshot <png>` saves the menu bar icon on a light
+        // `--selftest-menubar-icon [--update-badge] [--live] --snapshot <png>` saves the menu bar icon on a light
         // and a dark menu bar, then quits.
         if CommandLine.arguments.contains("--selftest-menubar-icon"), let path = Self.argument(after: "--snapshot") {
             MenuBarIconSelfTest.writeSnapshot(updateBadge: CommandLine.arguments.contains("--update-badge"),
+                                              live: CommandLine.arguments.contains("--live"),
                                               to: URL(fileURLWithPath: path))
             exit(0)
         }
@@ -833,6 +844,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popup.show(.loading, anchor: anchor)
         await translate(text, preferences: preferences, trace: trace, concealed: concealed)
+    }
+
+    // MARK: - Live translation of a screen area (plan 10)
+
+    private var liveSession: LiveAreaSession?
+
+    /// The menu bar item: stops a running live translation, or lets the user draw an area and starts one.
+    private func toggleLiveTranslation() {
+        if let liveSession {
+            liveSession.stop()
+            return
+        }
+        if areaSelection.isActive {
+            areaSelection.cancel()
+            return
+        }
+        currentTask?.cancel()
+        let returningApp = popup.close()
+        ScreenRecordingPermission.markAreaTranslationUsed()
+        guard ScreenRecordingPermission.isGranted || ScreenRecordingPermission.request() else {
+            popup.show(.screenRecordingNeeded, anchor: .pointer(NSEvent.mouseLocation))
+            return
+        }
+        let languages: [Locale.Language]?
+        do {
+            languages = try TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)
+        } catch {
+            popup.show(.message(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
+            return
+        }
+        areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
+            // The video's app gets the keyboard back at once: live translation never takes it.
+            FocusHandOff.giveBack(to: previousApp)
+            guard let self, let area else { return }
+            self.startLiveTranslation(in: area, languages: languages)
+        }
+    }
+
+    private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?) {
+        let screen = (NSScreen.screens.first { $0.frame.intersects(selected) } ?? NSScreen.main)?.frame ?? selected
+        let area = LiveAreaGeometry.atLeastMinimumSize(selected, within: screen)
+        let session = LiveAreaSession(area: area, languages: languages) { [service, settings] text in
+            guard let prepared = TextPreprocessor.prepare(text) else { return "" }
+            return try await service.translate(prepared, preferences: settings.preferences, dictionary: false).translation.text
+        }
+        session.onEnd = { [weak self, weak session] error in
+            guard let self, self.liveSession === session else { return }
+            self.liveSession = nil
+            self.statusMenu?.showLiveTranslation(false)
+            if let error {
+                self.log.error("Live translation ended: \(error)")
+                self.showLiveTranslationError(error)
+            }
+        }
+        liveSession = session
+        statusMenu?.showLiveTranslation(true)
+        log.info("Live translation started on \(Int(area.width))×\(Int(area.height)) pt")
+        Task {
+            do {
+                try await session.start()
+            } catch {
+                guard liveSession === session else { return }
+                liveSession = nil
+                statusMenu?.showLiveTranslation(false)
+                showLiveTranslationError(error)
+            }
+        }
+    }
+
+    private func showLiveTranslationError(_ error: Error) {
+        let anchor = PopupAnchor.pointer(NSEvent.mouseLocation)
+        if (error as? ScreenCaptureError) == .permissionDenied {
+            popup.show(.screenRecordingNeeded, anchor: anchor)
+        } else {
+            popup.show(.message("Live translation stopped: \(error.localizedDescription)"), anchor: anchor)
+        }
     }
 
     /// Entry point for ⌥⇧D: drag a box on screen, read the text in it, translate.

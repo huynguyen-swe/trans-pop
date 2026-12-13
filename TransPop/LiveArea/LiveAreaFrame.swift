@@ -1,0 +1,384 @@
+import AppKit
+
+/// The live area's frame on screen (plan 10): a dark band just outside the area with a thin light
+/// line inside it, so it shows on black letterbox bars too, and a round stop button outside the
+/// top-right corner. Dragging a corner resizes the area, dragging an edge moves it, the button stops.
+///
+/// Only the band and the button take the mouse. The window is transparent elsewhere, and the window
+/// server passes clicks on transparent pixels through, so pause, seek and the player's controls
+/// inside the area keep working. (Setting `ignoresMouseEvents` either way would turn that off.)
+///
+/// macOS lets only the active app change the pointer, and TransPop stays inactive so the video's app
+/// keeps the keyboard. So hovering the band highlights the part under the pointer and shows a small
+/// move or resize sign next to it; the real pointer changes only during a drag (`LiveDragFocus`).
+final class LiveAreaFrame {
+    private let panel: LiveOverlayPanel
+    private let view: FrameView
+
+    /// The area being read.
+    var area: CGRect { view.area }
+    var windowNumber: Int { panel.windowNumber }
+    /// Called once a move or resize ends, with the new area.
+    var onAreaChanged: ((CGRect) -> Void)? {
+        get { view.onAreaChanged }
+        set { view.onAreaChanged = newValue }
+    }
+    var onStop: (() -> Void)? {
+        get { view.onStop }
+        set { view.onStop = newValue }
+    }
+
+    init(area: CGRect) {
+        view = FrameView(area: area)
+        panel = LiveOverlayPanel(contentRect: LiveAreaGeometry.frameWindowRect(for: area))
+        panel.contentView = view
+        view.onLayoutChange = { [weak self] in self?.updateWindowFrame() }
+    }
+
+    /// Shows the frame and waits until the window server has it on screen (the capture filter
+    /// only leaves TransPop's windows out once one is listed; see `LiveAreaStream.start`).
+    func show() async {
+        panel.orderFrontRegardless()
+        await panel.waitUntilVisible()
+    }
+
+    func close() {
+        panel.orderOut(nil)
+        panel.close()
+    }
+
+    private func updateWindowFrame() {
+        panel.setFrame(LiveAreaGeometry.frameWindowRect(for: view.area), display: true)
+    }
+}
+
+/// The panel both live translation windows use: borderless, never active, above full-screen
+/// videos on every Space, like the ⌥⇧D overlay.
+final class LiveOverlayPanel: NSPanel {
+    init(contentRect: CGRect) {
+        super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        level = .screenSaver
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        isMovable = false
+        acceptsMouseMovedEvents = true
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+private final class FrameView: NSView {
+    private(set) var area: CGRect
+    var onAreaChanged: ((CGRect) -> Void)?
+    var onStop: (() -> Void)?
+    var onLayoutChange: (() -> Void)?
+
+    private enum Drag {
+        case resize(LiveAreaGeometry.Corner)
+        case move
+        case stop
+    }
+    private var drag: (kind: Drag, start: CGPoint, startArea: CGRect, screen: CGRect)?
+    /// The part of the frame under the pointer while hovering, and where the pointer is (screen coordinates).
+    private var hover: (zone: LiveAreaGeometry.FrameZone, point: CGPoint)?
+    /// The app to give activation back to when a drag ends.
+    private var focus: NSRunningApplication?
+
+    init(area: CGRect) {
+        self.area = area
+        super.init(frame: CGRect(origin: .zero, size: LiveAreaGeometry.frameWindowRect(for: area).size))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The area in this view's coordinates (the window's origin is the frame window rect's).
+    private var localArea: CGRect {
+        let origin = LiveAreaGeometry.frameWindowRect(for: area).origin
+        return area.offsetBy(dx: -origin.x, dy: -origin.y)
+    }
+
+    private func toLocal(_ rect: CGRect) -> CGRect {
+        let origin = LiveAreaGeometry.frameWindowRect(for: area).origin
+        return rect.offsetBy(dx: -origin.x, dy: -origin.y)
+    }
+
+    // MARK: Drawing
+
+    static let bandColor = NSColor(white: 0, alpha: 0.85)
+    static let lineColor = NSColor(white: 1, alpha: 0.75)
+    static let markColor = NSColor(white: 1, alpha: 0.95)
+    static let hoverColor = NSColor(white: 1, alpha: 0.3)
+
+    override func draw(_ dirtyRect: NSRect) {
+        let inner = localArea
+        let band = toLocal(LiveAreaGeometry.bandRect(around: area))
+
+        let path = NSBezierPath(rect: band)
+        path.append(NSBezierPath(rect: inner).reversed)
+        Self.bandColor.setFill()
+        path.fill()
+        drawHoverHighlight(band: band, bandPath: path)
+
+        // The light line along the inside of the band.
+        Self.lineColor.setStroke()
+        let line = NSBezierPath(rect: inner.insetBy(dx: -0.5, dy: -0.5))
+        line.lineWidth = 1
+        line.stroke()
+
+        // Corner marks: where a drag resizes.
+        Self.markColor.setFill()
+        let mark = LiveAreaGeometry.cornerLength, thick: CGFloat = 2
+        let w = LiveAreaGeometry.bandWidth
+        let offset = (w - thick) / 2
+        for (x, y, dx, dy) in [(band.minX, band.maxY, 1.0, -1.0), (band.maxX, band.maxY, -1.0, -1.0),
+                               (band.minX, band.minY, 1.0, 1.0), (band.maxX, band.minY, -1.0, 1.0)] {
+            let cornerX = x + dx * offset, cornerY = y + dy * offset
+            NSRect(x: dx > 0 ? cornerX : cornerX - mark, y: dy > 0 ? cornerY : cornerY - thick, width: mark, height: thick).fill()
+            NSRect(x: dx > 0 ? cornerX : cornerX - thick, y: dy > 0 ? cornerY : cornerY - mark, width: thick, height: mark).fill()
+        }
+
+        drawStopButton(in: toLocal(LiveAreaGeometry.stopButtonRect(for: area)))
+        drawHoverHint(inside: inner)
+    }
+
+    /// The whole band brightens over an edge (a drag moves the area), only the corner over a corner.
+    private func drawHoverHighlight(band: CGRect, bandPath: NSBezierPath) {
+        guard let hover else { return }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        bandPath.addClip()
+        Self.hoverColor.setFill()
+        let length = LiveAreaGeometry.cornerLength
+        switch hover.zone {
+        case .edge:
+            band.fill()
+        case .corner(let corner):
+            let x = corner == .topLeft || corner == .bottomLeft ? band.minX : band.maxX - length
+            let y = corner == .bottomLeft || corner == .bottomRight ? band.minY : band.maxY - length
+            NSRect(x: x, y: y, width: length, height: length).fill()
+        case .stopButton, .none:
+            break
+        }
+    }
+
+    /// A move or resize sign next to the pointer, inside the area so it stays in this window.
+    private func drawHoverHint(inside inner: CGRect) {
+        guard let hover, let image = LiveCursors.hint(for: hover.zone) else { return }
+        let origin = LiveAreaGeometry.frameWindowRect(for: area).origin
+        let pointer = CGPoint(x: hover.point.x - origin.x, y: hover.point.y - origin.y)
+        let room = inner.insetBy(dx: image.size.width / 2 + 2, dy: image.size.height / 2 + 2)
+        guard room.width >= 0, room.height >= 0 else { return }
+        let offset = LiveCursors.hintOffset
+        let center = CGPoint(x: min(max(pointer.x + offset.dx, room.minX), room.maxX),
+                             y: min(max(pointer.y + offset.dy, room.minY), room.maxY))
+        image.draw(in: CGRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2,
+                              width: image.size.width, height: image.size.height))
+    }
+
+    private func drawStopButton(in rect: CGRect) {
+        let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5))
+        Self.bandColor.setFill()
+        circle.fill()
+        if hover?.zone == .stopButton {
+            Self.hoverColor.setFill()
+            circle.fill()
+        }
+        Self.lineColor.setStroke()
+        circle.lineWidth = 1
+        circle.stroke()
+        let cross = NSBezierPath()
+        let inset = rect.width * 0.32
+        cross.move(to: NSPoint(x: rect.minX + inset, y: rect.minY + inset))
+        cross.line(to: NSPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        cross.move(to: NSPoint(x: rect.minX + inset, y: rect.maxY - inset))
+        cross.line(to: NSPoint(x: rect.maxX - inset, y: rect.minY + inset))
+        cross.lineWidth = 1.6
+        cross.lineCapStyle = .round
+        Self.markColor.setStroke()
+        cross.stroke()
+    }
+
+    // MARK: Mouse
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard drag == nil else { return }
+        let point = NSEvent.mouseLocation
+        let zone = LiveAreaGeometry.zone(at: point, area: area)
+        let previous = hover
+        hover = zone == .none ? nil : (zone, point)
+        // Redraw when the part changes, or to move the sign with the pointer.
+        if previous?.zone != hover?.zone || (hover.map { LiveCursors.hint(for: $0.zone) != nil } ?? false) {
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard hover != nil else { return }
+        hover = nil
+        needsDisplay = true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = NSEvent.mouseLocation
+        let screen = (NSScreen.screens.first { $0.frame.intersects(area) } ?? NSScreen.main)?.frame ?? .infinite
+        switch LiveAreaGeometry.zone(at: point, area: area) {
+        case .corner(let corner): drag = (.resize(corner), point, area, screen)
+        case .edge: drag = (.move, point, area, screen)
+        case .stopButton: drag = (.stop, point, area, screen)
+        case .none: drag = nil
+        }
+        guard let drag else { return }
+        switch drag.kind {
+        case .resize(let corner):
+            focus = LiveDragFocus.begin()
+            LiveCursors.resize(corner).set()
+        case .move:
+            focus = LiveDragFocus.begin()
+            LiveCursors.move.set()
+        case .stop:
+            break
+        }
+        hover = nil
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let drag else { return }
+        let point = NSEvent.mouseLocation
+        let delta = CGVector(dx: point.x - drag.start.x, dy: point.y - drag.start.y)
+        switch drag.kind {
+        case .resize(let corner):
+            area = LiveAreaGeometry.resized(drag.startArea, corner: corner, by: delta, within: drag.screen)
+            LiveCursors.resize(corner).set()
+        case .move:
+            area = LiveAreaGeometry.moved(drag.startArea, by: delta, within: drag.screen)
+            LiveCursors.move.set()
+        case .stop:
+            return
+        }
+        onLayoutChange?()
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let drag else { return }
+        self.drag = nil
+        NSCursor.arrow.set()
+        LiveDragFocus.end(focus)
+        focus = nil
+        switch drag.kind {
+        case .stop:
+            if LiveAreaGeometry.zone(at: NSEvent.mouseLocation, area: area) == .stopButton { onStop?() }
+        case .resize, .move:
+            if area != drag.startArea { onAreaChanged?(area) }
+        }
+    }
+}
+
+/// macOS lets only the active app set the pointer. TransPop stays inactive so the video's app keeps
+/// the keyboard; while the frame or the box is being dragged it activates, so the pointer shows the
+/// move or resize, and gives activation back when the mouse is released.
+enum LiveDragFocus {
+    /// Returns the app that was active, to give back to with `end`.
+    static func begin() -> NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        NSApp.activate()
+        return front
+    }
+
+    static func end(_ app: NSRunningApplication?) {
+        FocusHandOff.giveBack(to: app)
+    }
+}
+
+/// The pointers over the frame and the box.
+enum LiveCursors {
+    static func resize(_ corner: LiveAreaGeometry.Corner) -> NSCursor {
+        switch corner {
+        case .topLeft: .frameResize(position: .topLeft, directions: .all)
+        case .topRight: .frameResize(position: .topRight, directions: .all)
+        case .bottomLeft: .frameResize(position: .bottomLeft, directions: .all)
+        case .bottomRight: .frameResize(position: .bottomRight, directions: .all)
+        }
+    }
+
+    static let widthResize: NSCursor = .columnResize(directions: .all)
+
+    /// Where a hover sign sits from the pointer: below and to the right, like a pointer's badge.
+    static let hintOffset = CGVector(dx: 16, dy: -16)
+
+    /// The sign drawn next to the pointer while hovering a part that can be dragged: white arrows on a
+    /// dark disc, visible on any video.
+    static func hint(for zone: LiveAreaGeometry.FrameZone) -> NSImage? {
+        switch zone {
+        case .corner(.topLeft), .corner(.bottomRight): diagonalHint
+        case .corner(.topRight), .corner(.bottomLeft): antidiagonalHint
+        case .edge: moveHint
+        case .stopButton, .none: nil
+        }
+    }
+
+    static let moveHint = hint(symbol: "arrow.up.and.down.and.arrow.left.and.right")
+    static let diagonalHint = hint(symbol: "arrow.up.left.and.arrow.down.right")
+    static let antidiagonalHint = hint(symbol: "arrow.up.right.and.arrow.down.left")
+    static let widthHint = hint(symbol: "arrow.left.and.right")
+
+    private static func hint(symbol name: String) -> NSImage {
+        let size = NSSize(width: 22, height: 22)
+        let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [.white])))
+        return NSImage(size: size, flipped: false) { bounds in
+            NSColor(white: 0, alpha: 0.85).setFill()
+            NSBezierPath(ovalIn: bounds).fill()
+            NSColor(white: 1, alpha: 0.75).setStroke()
+            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5))
+            ring.lineWidth = 1
+            ring.stroke()
+            if let symbol {
+                symbol.draw(in: NSRect(x: (bounds.width - symbol.size.width) / 2, y: (bounds.height - symbol.size.height) / 2,
+                                       width: symbol.size.width, height: symbol.size.height))
+            }
+            return true
+        }
+    }
+
+    /// Four arrows. AppKit has no public move pointer, so it is drawn from the SF Symbol, black with
+    /// a white outline like the system's pointers.
+    static let move: NSCursor = {
+        let size = NSSize(width: 24, height: 24)
+        guard let symbol = NSImage(systemSymbolName: "arrow.up.and.down.and.arrow.left.and.right", accessibilityDescription: "Move") else {
+            return .openHand
+        }
+        func tinted(_ color: NSColor, weight: NSFont.Weight) -> NSImage? {
+            symbol.withSymbolConfiguration(.init(pointSize: 15, weight: weight)
+                .applying(.init(paletteColors: [color])))
+        }
+        let image = NSImage(size: size, flipped: false) { bounds in
+            for (color, weight) in [(NSColor.white, NSFont.Weight.black), (NSColor.black, .semibold)] {
+                guard let layer = tinted(color, weight: weight) else { continue }
+                let rect = NSRect(x: (bounds.width - layer.size.width) / 2, y: (bounds.height - layer.size.height) / 2,
+                                  width: layer.size.width, height: layer.size.height)
+                layer.draw(in: rect)
+            }
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }()
+}

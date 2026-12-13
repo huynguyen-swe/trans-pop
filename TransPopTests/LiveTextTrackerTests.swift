@@ -84,3 +84,13 @@ struct LiveTextTrackerTests {
         #expect(tracker.observe("Trust me.") == .show("Trust me."))
     }
 }
+
+@MainActor
+struct LiveAreaSessionTests {
+    @Test func theTextSizeIsTheTypicalLineHeightInPoints() {
+        let lines = [TextRecognizer.Line(text: "a", height: 0.5), TextRecognizer.Line(text: "b", height: 0.25),
+                     TextRecognizer.Line(text: "c", height: 0.75)]
+        #expect(LiveAreaSession.fontSize(for: lines, areaHeight: 100) == 50)
+        #expect(LiveAreaSession.fontSize(for: [], areaHeight: 100) == 0)
+    }
+}
