@@ -575,7 +575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Draw an area, read it, and show the text with the actions to run on it.
     private func selectArea(source: String) {
         log.info("Select text in screen area triggered from \(source)")
-        readArea(source: source) { [weak self] text, trace in
+        readArea(source: source, hint: RegionSelectionOverlay.Hint.selectText) { [weak self] text, trace in
             guard let self else { return }
             trace.add("→ read text shown")
             self.readText = text
@@ -891,7 +891,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popup.show(.message(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
             return
         }
-        areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
+        areaSelection.begin(hint: RegionSelectionOverlay.Hint.live, previousApp: returningApp) { [weak self] area, previousApp in
             // The video's app gets the keyboard back at once: live translation never takes it.
             FocusHandOff.giveBack(to: previousApp)
             guard let self, let area else { return }
@@ -960,7 +960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Pressing the hotkey again while selecting cancels.
     private func translateArea(source: String) {
         log.info("Translate screen area triggered from \(source)")
-        readArea(source: source) { [weak self] text, trace in
+        readArea(source: source, hint: RegionSelectionOverlay.Hint.translate) { [weak self] text, trace in
             guard let self else { return }
             self.popup.update(.loading)
             await self.translate(text, preferences: self.settings.preferences, trace: trace)
@@ -969,7 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Lets the user drag a box on screen, reads the text in it, and hands the text to `then`
     /// (with the popup open under the area). Pressing a hotkey again while selecting cancels.
-    private func readArea(source: String, then: @escaping (String, RequestTrace) async -> Void) {
+    private func readArea(source: String, hint: String, then: @escaping (String, RequestTrace) async -> Void) {
         if areaSelection.isActive {
             areaSelection.cancel()
             return
@@ -982,7 +982,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popup.show(.screenRecordingNeeded, anchor: .pointer(NSEvent.mouseLocation))
             return
         }
-        areaSelection.begin(previousApp: returningApp) { [weak self] area, previousApp in
+        areaSelection.begin(hint: hint, previousApp: returningApp) { [weak self] area, previousApp in
             guard let area else { return }
             self?.readText(in: area, source: source, focusReturnApp: previousApp, then: then)
         }
