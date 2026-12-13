@@ -3,6 +3,7 @@
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision. To copy that text, fix or polish it, use **⌥E ⇧S** (Select text in screen area): the popup shows the text it read with Copy, Translate, Fix grammar and Polish.
+- **Live translation of a screen area**, made for video subtitles: draw an area once (menu → Translate screen area live…), and every new text in it is read and translated in a box over it, until you stop it.
 - Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
 - **Sensitive text stays on your Mac.** Before anything goes to Google or your own LLM, TransPop checks the text on the Mac for API keys and tokens (39 services, from AWS and GitHub to Stripe and OpenAI), private keys, sign-in headers, database passwords, card numbers and passwords copied from a password manager. If it finds one, nothing is sent until you choose: translate on this Mac, hide it and send the rest (it's put back in the result), or send it anyway.
@@ -112,6 +113,7 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Translate text you can't select | Press **⌥⇧D**, drag a box around the text (or menu → Translate screen area). Esc or ⌥⇧D again cancels |
 | All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** translate a screen area, **⇧S** select text in a screen area. Return runs the highlighted item, Esc closes |
 | Copy, fix or polish text you can't select | Press **⌥E** then **⇧S** (or menu → Select text in screen area) and drag a box. The popup shows the text it read: **C** copy, **D** translate, **L** translate to another language, **G** fix grammar, **P** polish. **⌫** goes back from a result to the text |
+| Translate subtitles as they appear | Menu → **Translate screen area live…**, drag a box around the subtitles. Drag the frame's corners to resize it, its edges to move it; drag the translation box to put it elsewhere, its sides to change its width. **×** on the frame or menu → Stop live translation ends it |
 | Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | See what Polish changed | **Show changes** (Tab) |
 | Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
@@ -122,14 +124,16 @@ Settings → Permissions shows both, each with a button that opens its pane.
 
 In the menu bar menu, Translate selection, Fix grammar and Polish are dimmed under "No text selected" when the app in front has nothing selected. TransPop checks this without touching the clipboard; in apps that don't tell (some Chromium and Electron apps) the items stay available.
 
-Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), launch at login, updates, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), live translation (engine, and whether the box shows the original too), launch at login, updates, permissions.
+
+**Live translation** reads the area three times a second on the Mac and translates only when the text changes (the same text on two frames in a row), so the translation shows about 0.8 s after a subtitle appears. It uses about a fifth of one core while it runs (MacBook Air M4) and almost nothing while the video is paused. Set **Translate from** to the video's language: very short lines like "Americano" can be taken for another language on Detect language. While it runs, the menu bar icon has a badge with bars on its left.
 
 **Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **TransPop ‹version› is available** with an **Update in Settings** chip, and Settings offers **Update Now** or **Skip This Version**. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, launch at login, updates, permissions">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, live translation, privacy, launch at login, updates, permissions">
 </p>
 </details>
 
@@ -145,10 +149,11 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
 3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
-6. **Action menu (⌥E)**: grabs the selection first, then shows the menu in the popup panel; the chosen action reuses that selection.
-7. **Fix grammar and polish**: a shared layer sends the text to the model inside a randomly named tag (so the text can't pose as instructions), cleans up the answer and checks it (same language, enough of your words kept, a sensible length) before showing the changes. Fix grammar falls back to spelling only (`NSSpellChecker`) when no model can be used.
-8. **Sensitive text**: before text goes to Google or a custom LLM, `SensitiveTextDetector` looks for published key formats, private keys, authorization headers, database connection strings, card numbers (Luhn), IBANs and password-manager copies, with patterns and checksums on the Mac. Flagged text waits for your choice; hidden parts go out as `[[1]]` placeholders and are put back in the answer.
-9. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
+6. **Live translation**: an `SCStream` on the area at 3 frames a second (TransPop's own windows left out, so the translation is never read back), Vision's line recognizer on each frame, translation when the same new text reads twice in a row, shown in a box over the area.
+7. **Action menu (⌥E)**: grabs the selection first, then shows the menu in the popup panel; the chosen action reuses that selection.
+8. **Fix grammar and polish**: a shared layer sends the text to the model inside a randomly named tag (so the text can't pose as instructions), cleans up the answer and checks it (same language, enough of your words kept, a sensible length) before showing the changes. Fix grammar falls back to spelling only (`NSSpellChecker`) when no model can be used.
+9. **Sensitive text**: before text goes to Google or a custom LLM, `SensitiveTextDetector` looks for published key formats, private keys, authorization headers, database connection strings, card numbers (Luhn), IBANs and password-manager copies, with patterns and checksums on the Mac. Flagged text waits for your choice; hidden parts go out as `[[1]]` placeholders and are put back in the answer.
+10. **Replace**: writes through Accessibility when the app allows it, else presses the app's own Edit → Paste with your clipboard put back afterwards, else copies the result.
 
 The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
@@ -158,6 +163,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
+- **Live translation** sends every new text in the area to its engine while it runs (with Google, one request per subtitle line; Apple (on this Mac) sends nothing). Frames stay in memory and are released once read. Text the sensitive text check flags isn't sent.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
 - **Sensitive text**: with the check on (Settings → Privacy, on by default), text that contains a key, a sign-in token, a card number or a password copied from a password manager isn't sent until you choose. "On this Mac" uses Apple Translation or Apple Intelligence; "Hide it" sends the text with those parts replaced by placeholders. Results of such text aren't cached, never fall back to the other engine, and say where they were processed. Passwords written as plain words ("password: …") and keys with no published format aren't detected.
@@ -169,6 +175,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 TransPop/
   App/          app delegate, menu bar item, Accessibility permission
   Capture/      screen-area overlay, capture, text recognition, Screen Recording permission
+  LiveArea/     live translation: capture stream, text change tracking, the area frame and translation box
   Trigger/      global hotkey and shortcut model
   TextGrab/     reading the selection, clipboard backup/restore, text cleanup
   Translate/    engines (Google/: the Google engine and its endpoints), direction rules, language detection, chunking, cache
@@ -189,13 +196,14 @@ xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/D
 
 README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The grammar and polish images use the same script with `--compact --width 400 --text <sentence> --select <sentence>`, with popups from `--selftest-popup-grammar fix --replace` and `--selftest-popup-grammar polish --replace`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`. The `-dark.png` versions (used by the landing page in dark mode) come from the same commands with `--dark` added to both the snapshot and the compose script. `compose-readme-scene.swift --selection RRGGBB` swaps the system's selection blue for another color (the landing page uses `FFD84D`).
 
-Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging).
+Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging), `--selftest-live-start x,y,w,h` (start live translation on an area).
 
 ## Known limitations
 
 - Chromium browsers and Electron apps don't report the selection's position, so the popup appears next to the pointer there. Getting the position would need switches that make those apps keep a full accessibility tree in memory, which TransPop deliberately doesn't set.
 - Apps that copy on selection (some terminals) overwrite the clipboard before the hotkey is pressed; TransPop restores the clipboard as it was at hotkey time.
 - Screen areas: Vision sometimes misreads Vietnamese letters with a horn (ư, ơ); Google usually still translates the sentence correctly. Greek, Hebrew, Hungarian, Khmer, Lao and Filipino can't be read from the screen. The very first ⌥⇧D on a Mac can take 10–30 seconds while Vision prepares its model, once.
+- Live translation: videos with copy protection (many paid streaming services) capture as black, so there is nothing to read. The area doesn't follow a moving window and stays on the display it was drawn on. The pointer doesn't change shape over the frame while the video's app is in front (macOS only lets the active app change it); the frame shows a move or resize sign instead.
 - Requests to the Google endpoints use TLS 1.2: in November 2026 Google answered TLS 1.3 requests from app bundles with HTTP 429 (see DESIGN.md).
 
 ## License

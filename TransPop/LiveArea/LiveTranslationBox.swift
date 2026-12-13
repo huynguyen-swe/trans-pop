@@ -32,8 +32,12 @@ final class LiveTranslationBox {
     var isVisible: Bool { panel.isVisible }
 
     /// Shows `text` at `fontSize` (clamped to the limits), below the frame window when they overlap.
-    func show(_ text: String, fontSize: CGFloat, secondary: Bool = false, below frameWindow: Int) {
+    /// - Parameters:
+    ///   - original: Shown above the text, in gray ("Translation and original").
+    ///   - secondary: Status or error text, in gray.
+    func show(_ text: String, original: String? = nil, fontSize: CGFloat, secondary: Bool = false, below frameWindow: Int) {
         view.text = text
+        view.original = original
         view.fontSize = min(max(fontSize, Self.minimumFontSize), Self.maximumFontSize)
         view.isSecondary = secondary
         layout()
@@ -77,6 +81,7 @@ final class LiveTranslationBox {
 private final class BoxView: NSView {
     weak var box: LiveTranslationBox?
     var text = "" { didSet { needsDisplay = true } }
+    var original: String? { didSet { needsDisplay = true } }
     var fontSize = LiveTranslationBox.minimumFontSize { didSet { needsDisplay = true } }
     /// Status text (such as "Preparing text recognition…") in gray instead of white.
     var isSecondary = false { didSet { needsDisplay = true } }
@@ -89,27 +94,39 @@ private final class BoxView: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var attributes: [NSAttributedString.Key: Any] {
+    static let gray = NSColor(white: 1, alpha: 0.6)
+
+    private func attributes(weight: NSFont.Weight = .medium, color: NSColor = .white) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byWordWrapping
         return [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .medium),
-            .foregroundColor: isSecondary ? NSColor(white: 1, alpha: 0.6) : NSColor.white,
+            .font: NSFont.systemFont(ofSize: fontSize, weight: weight),
+            .foregroundColor: color,
             .paragraphStyle: paragraph,
         ]
     }
 
+    /// The original (if shown) in gray, then the translation, or a status in gray.
+    private var content: NSAttributedString {
+        let content = NSMutableAttributedString()
+        if let original {
+            content.append(NSAttributedString(string: original + "\n", attributes: attributes(weight: .regular, color: Self.gray)))
+        }
+        content.append(NSAttributedString(string: text, attributes: attributes(color: isSecondary ? Self.gray : .white)))
+        return content
+    }
+
     func textHeight(forWidth width: CGFloat) -> CGFloat {
-        NSAttributedString(string: text, attributes: attributes)
+        content
             .boundingRect(with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
                           options: [.usesLineFragmentOrigin, .usesFontLeading])
             .height
     }
 
     var longestWordWidth: CGFloat {
-        text.split(whereSeparator: \.isWhitespace)
-            .map { NSAttributedString(string: String($0), attributes: attributes).size().width }
+        ((original ?? "") + " " + text).split(whereSeparator: \.isWhitespace)
+            .map { NSAttributedString(string: String($0), attributes: attributes()).size().width }
             .max()?.rounded(.up) ?? 0
     }
 
@@ -117,7 +134,7 @@ private final class BoxView: NSView {
         LiveTranslationBox.background.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: LiveTranslationBox.cornerRadius, yRadius: LiveTranslationBox.cornerRadius).fill()
         let padding = LiveTranslationBox.padding
-        NSAttributedString(string: text, attributes: attributes)
+        content
             .draw(with: bounds.insetBy(dx: padding.width, dy: padding.height), options: [.usesLineFragmentOrigin, .usesFontLeading])
         drawHoverHint()
     }

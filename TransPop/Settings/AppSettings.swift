@@ -66,6 +66,30 @@ final class AppSettings {
         didSet { defaults.set(checksSensitiveText, forKey: Key.checksSensitiveText) }
     }
 
+    /// Live translation of a screen area (plan 10): its engine and what its box shows.
+    var liveEngine: LiveEngineChoice {
+        didSet { defaults.set(liveEngine.rawValue, forKey: Key.liveEngine) }
+    }
+    var liveDisplay: LiveDisplay {
+        didSet { defaults.set(liveDisplay.rawValue, forKey: Key.liveDisplay) }
+    }
+
+    /// The settings live translation translates with: the languages as for ⌥D, and its own engine.
+    /// A chosen engine is used alone, so "Apple (on this Mac)" never falls back to Google.
+    var livePreferences: TranslationPreferences {
+        var live = preferences
+        switch liveEngine {
+        case .sameAsTranslation: break
+        case .google:
+            live.engine = .google
+            live.fallbackEnabled = false
+        case .apple:
+            live.engine = .apple
+            live.fallbackEnabled = false
+        }
+        return live
+    }
+
     /// Where the custom LLM's requests go ("api.example.com"), for the sensitive text warning.
     var customLLMHost: String {
         URL(string: customLLMURL)?.host() ?? "your LLM"
@@ -96,6 +120,8 @@ final class AppSettings {
         static let customLLMURL = "customLLM.url"
         static let customLLMModel = "customLLM.model"
         static let checksSensitiveText = "privacy.checkSensitiveText"
+        static let liveEngine = "live.engine"
+        static let liveDisplay = "live.display"
     }
 
     init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
@@ -105,6 +131,8 @@ final class AppSettings {
         customLLMURL = defaults.string(forKey: Key.customLLMURL) ?? ""
         customLLMModel = defaults.string(forKey: Key.customLLMModel) ?? ""
         checksSensitiveText = defaults.object(forKey: Key.checksSensitiveText) as? Bool ?? true
+        liveEngine = defaults.string(forKey: Key.liveEngine).flatMap(LiveEngineChoice.init(rawValue:)) ?? .sameAsTranslation
+        liveDisplay = defaults.string(forKey: Key.liveDisplay).flatMap(LiveDisplay.init(rawValue:)) ?? .translationOnly
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }

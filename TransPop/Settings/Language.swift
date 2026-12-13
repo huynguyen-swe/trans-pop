@@ -187,6 +187,39 @@ nonisolated enum TranslationEngineKind: String, CaseIterable, Sendable {
     var other: TranslationEngineKind { self == .google ? .apple : .google }
 }
 
+/// The engine for live translation of a screen area (plan 10).
+nonisolated enum LiveEngineChoice: String, CaseIterable, Sendable {
+    /// The Translation engine with its fallback, as for ⌥D.
+    case sameAsTranslation
+    /// Only Google, no fallback.
+    case google
+    /// Only Apple, no fallback: nothing leaves the Mac.
+    case apple
+
+    var displayName: String {
+        switch self {
+        case .sameAsTranslation: "Same as Translation engine"
+        case .google: "Google"
+        case .apple: "Apple (on this Mac)"
+        }
+    }
+}
+
+/// What the live translation box shows (plan 10).
+nonisolated enum LiveDisplay: String, CaseIterable, Sendable {
+    /// The translation alone, covering the original.
+    case translationOnly
+    /// The original above its translation.
+    case translationAndOriginal
+
+    var displayName: String {
+        switch self {
+        case .translationOnly: "Translation only"
+        case .translationAndOriginal: "Translation and original"
+        }
+    }
+}
+
 /// Only Google for now; kept separate so other dictionary sources can be added later.
 nonisolated enum DictionaryEngineKind: String, CaseIterable, Sendable {
     case google

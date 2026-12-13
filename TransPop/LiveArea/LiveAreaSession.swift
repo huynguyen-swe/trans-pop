@@ -11,6 +11,8 @@ final class LiveAreaSession {
     private let box: LiveTranslationBox
     private let languages: [Locale.Language]?
     private let translate: Translate
+    private let display: () -> LiveDisplay
+    private let checksSensitiveText: () -> Bool
     private var stream: LiveAreaStream?
     private var tracker = LiveTextTracker()
     private var readLoop: Task<Void, Never>?
@@ -25,11 +27,16 @@ final class LiveAreaSession {
     /// - Parameters:
     ///   - languages: What to read, from "Translate from" (`TextRecognizer.recognitionLanguages`).
     ///   - translate: Translates one text with the user's settings.
-    init(area: CGRect, languages: [Locale.Language]?, translate: @escaping Translate) {
+    ///   - display: The "Show" setting, read for each new text.
+    ///   - checksSensitiveText: The Privacy setting, read for each new text.
+    init(area: CGRect, languages: [Locale.Language]?, translate: @escaping Translate,
+         display: @escaping () -> LiveDisplay, checksSensitiveText: @escaping () -> Bool) {
         frame = LiveAreaFrame(area: area)
         box = LiveTranslationBox(area: area)
         self.languages = languages
         self.translate = translate
+        self.display = display
+        self.checksSensitiveText = checksSensitiveText
     }
 
     var area: CGRect { frame.area }
@@ -99,20 +106,21 @@ final class LiveAreaSession {
     private func show(_ text: String, fontSize: CGFloat) {
         translation?.cancel()
         // Text that looks like a password, key or card number is never sent; the original stays visible.
-        guard SensitiveTextDetector.findings(in: text).isEmpty else {
+        guard !checksSensitiveText() || SensitiveTextDetector.findings(in: text).isEmpty else {
             log.info("live: sensitive text not translated")
             box.hide()
             return
         }
         let frameWindow = frame.windowNumber
+        let original = display() == .translationAndOriginal ? text : nil
         translation = Task { [weak self, translate] in
             do {
                 let translated = try await translate(text)
                 guard !Task.isCancelled, let self, !self.hasEnded else { return }
-                self.box.show(translated, fontSize: fontSize, below: frameWindow)
+                self.box.show(translated, original: original, fontSize: fontSize, below: frameWindow)
             } catch {
                 guard !Task.isCancelled, let self, !self.hasEnded, !(error is CancellationError) else { return }
-                self.box.show(error.localizedDescription, fontSize: fontSize, secondary: true, below: frameWindow)
+                self.box.show(error.localizedDescription, original: original, fontSize: fontSize, secondary: true, below: frameWindow)
             }
         }
     }

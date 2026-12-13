@@ -283,6 +283,8 @@ Visual rules:
 | | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
 | | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines." |
 | | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
+| Live translation | Engine | Pop-up: **Same as Translation engine** (default: that engine with its fallback) / **Google** / **Apple (on this Mac)**; a chosen engine is used alone, without fallback. Apple is disabled ("needs download" / "not available") when its languages aren't installed, and a saved Apple choice goes back to the default then. Subtitle: "Apple translates on this Mac; Google gets one request per subtitle line." See "12. Live translation" |
+| | Show | Pop-up: **Translation only** (default) / **Translation and original**. Subtitle: "The translation covers the original, or shows it above the translation." |
 | Privacy | Check for sensitive text before sending | Toggle, **on**. Subtitle: "Keys, sign-in tokens, card numbers and passwords copied from a password manager stay on this Mac unless you choose to send them." See "11. Sensitive text" |
 | General | Launch at login | Toggle (`SMAppService`) |
 | Updates | Check for updates automatically | Toggle, **on**. Subtitle: "Once a week, TransPop asks GitHub for the latest release. Updates are installed only when you click Update Now." |
@@ -296,6 +298,10 @@ Visual rules:
 ```
 Translate selection       ⌥D
 Translate screen area    ⌥⇧D
+Fix grammar
+Polish
+Select text in screen area
+Translate screen area live…   ("Stop live translation" while it runs; see "12. Live translation")
 ────────────────────────────
 TransPop ‹version› is available  [Update in Settings]   (only while an update is known and not skipped)
 Settings…                 ⌘,
@@ -562,6 +568,49 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 
 Debug checks: `--selftest-sensitive "<text>"`, `--selftest-sensitive-file <path>`, `--selftest-popup-sensitive <case> --snapshot <png>`, `--selftest-sensitive-flow on-mac|hide|anyway "<text>"`.
 
+### 12. Live translation of a screen area
+
+Made for video subtitles (plan 10, `plans/live-area-translation.md`, 2026-12-13): the user draws an area once, and every text that appears in it is read and translated in a box over it, until stopped. Code: `TransPop/LiveArea/`.
+
+**Flow.** Menu bar → "Translate screen area live…" → Screen Recording check (as ⌥⇧D) → the ⌥⇧D overlay → drag → activation goes straight back to the video's app (live translation never keeps the keyboard) → the area's frame shows → capture starts. The item reads "Stop live translation" while it runs. One live area at a time. The languages Vision reads come from "Translate from" when it starts; "Detect language" can misread short lines (Google took "americano" alone for Portuguese, 2026-12-11), so the README suggests choosing the video's language.
+
+**Capture** (`LiveAreaStream`): an `SCStream` on the area (`sourceRect`, display pixel scale, no cursor, BGRA, queue depth 3) at **3 frames a second**. Frames go through an `AsyncStream` that keeps only the newest one, so frames are dropped rather than queued while one is being read. Frames ScreenCaptureKit marks `.idle` (unchanged, e.g. a paused video) aren't delivered. Moving or resizing the area updates the stream's configuration when the mouse is released.
+- **Never read our own translation.** The filter excludes TransPop's application, which also leaves out its windows opened later (the box). But ScreenCaptureKit lists TransPop only while it has a window on screen (measured 2026-12-13: with none, nothing was excluded and a TransPop window over the area was read back). So the frame is shown first, the session waits until the window server reports it visible (`NSWindow.waitUntilVisible()`, occlusion state, ~30 ms; ordering it front isn't enough), and only then builds the filter. If TransPop still isn't listed, the stream refuses to start.
+
+**Reading** (`TextRecognizer.readLines`): Vision `RecognizeTextRequest`, `.accurate`, language correction on; lines top to bottom with their heights. As exact as `RecognizeDocumentsRequest` on subtitles at the same cost, and it gives line heights for the text size; `.fast` misread 6 of 8 subtitles over moving video. Waits for `ModelWarmUp` first; meanwhile the box says "Preparing text recognition…".
+
+**When the text changed** (`LiveTextTracker`): in a video every frame differs, so the text is compared, not the image. A new text, or no text, must read the same on **2 frames in a row** (skips subtitles caught fading, and single misreads). The comparison ignores case, whitespace and punctuation. No text → the box hides. Only the newest text counts: a translation still running when the text changes is cancelled, and a late one is dropped.
+
+**Translation**: `TextPreprocessor` → `TranslationService` with `AppSettings.livePreferences` (Settings → Live translation → Engine) and the cache (subtitles repeat). Single words don't ask for dictionary data. With the sensitive text check on, flagged text isn't sent and the box hides, so the original shows (no prompt: nobody watches a popup during a video). Errors show in gray in the box.
+
+**The area's frame** (`LiveAreaFrame`, sizes in `LiveAreaGeometry`): a 6 pt dark band (black 85 %) just outside the area, so it never covers the text read, with a 1 pt light line inside it so it shows on black letterbox bars, white corner marks, and an 18 pt round × just outside the top-right corner.
+- Only the band and the button take the mouse: the window server passes clicks on a window's transparent pixels through, so pause, seek and the player's controls inside the area keep working. `ignoresMouseEvents` is left unset (setting it either way turns that off).
+- Corners (18 pt along each edge) resize, the opposite corner fixed; edges move. The area stays on its display (the stream captures one) and is at least 36 × 36 pt, so the corner zones don't overlap; a smaller drawn area grows around its center.
+- The frame window is above the box, so its band and button can always be grabbed.
+
+**The translation box** (`LiveTranslationBox`): white text, centered, on a solid near-black rounded rectangle (white 0.08, 6 pt corners), the same in light and dark mode; no material, so the popup's color rules don't apply. With "Translation and original", the original is above in gray. Anchored at its top-left corner: it starts at the area's top-left corner, as wide as the area, and grows down with the text, moving up just enough to stay on screen (the anchor is kept). Dragging inside moves it; dragging its left or right 6 pt changes the width, down to the longest word. Text size: the lines' median height in points, within 13–40 pt. It doesn't take part in what is read (left out of capture), and moving it changes nothing that is read. Nothing is saved between runs.
+
+**Pointer and focus.** macOS lets only the active app change the pointer, and TransPop stays inactive so the video's app keeps the keyboard (Space, arrows); cursor rects and `NSCursor.set()` from TransPop do nothing then (checked live 2026-12-13). So hovering draws the hint itself: over an edge the band brightens and a small dark disc with four arrows follows the pointer; over a corner only that corner brightens, with a diagonal arrow; over × it brightens; in the box, four arrows inside and ↔ at the sides. During a drag TransPop activates (`LiveDragFocus`) so the real pointer shows the move or resize, and gives activation back on release. Rejected: activating on hover (the video's app would flip inactive whenever the pointer crosses the band, and a key press could reach TransPop). Mouse-moved events arrive only while the pointer is over TransPop's windows; the frame redraws when the part under the pointer changes or the sign moves.
+
+**Stopping**: ×, "Stop live translation", quitting. It stops by itself when the stream stops (display gone, Screen Recording turned off) and says why in the popup ("Screen Recording needed" for the permission). The menu bar icon then loses its badge.
+
+**Measured** (2026-12-13, MacBook Air M4, 940 × 120 pt strip, test video drawn by another process; details in the plan's "M0 results"):
+
+| Frames a second | CPU (one core) | Translation shown after the subtitle starts | Subtitles read |
+|---|---|---|---|
+| 1 | ~10 % | ~2 s | short ones missed |
+| 2 | ~16–20 % | ~1–1.2 s | all |
+| **3 (used)** | **~21 %** | **~0.8 s** | **all** |
+| 4 | ~28 % | ~0.6–0.7 s | all |
+
+Capture alone costs ~0.1 %; reading is the whole cost (~110–150 ms a frame). Half the pixels saved almost nothing. A paused video costs almost nothing (unchanged frames aren't read). Memory while running ~100–160 MB (Vision's models). Google answered in 75–130 ms. Battery not measured (needs `sudo powermetrics`); estimated 0.5–1 W, a few percent of the battery over a 2-hour film.
+
+**Limitations**
+- Videos with copy protection (DRM) capture as black, so there is nothing to read: many paid streaming services, especially in the system browser or their own apps. Works with unprotected video (sites without DRM, local files, games, calls, livestreams). Which services capture black hasn't been checked yet.
+- The area doesn't follow a moving window, and stays on one display.
+- OCR limits as for ⌥⇧D (Vietnamese horn letters, languages Vision can't read).
+- Privacy: while it runs, every new text in the area goes to the chosen engine (Google: one request per line; Apple: none). The menu bar badge is the visible sign. Frames live in memory only and are released after reading.
+
 ## Google `translate-pa` endpoint (unofficial, tested)
 
 Plan 7 (`plans/google-translate-pa.md`). Google's own Translate browser extension (version 2.0.18, read 2026-12-09) doesn't call gtx: its selection bubble calls `translate-pa.googleapis.com/v1/translate` with `params.client=gtx` and a key written into its scripts (`getApiKey()`). That endpoint serves a newer model than the key-less endpoints: gtx (`translate.google.com` and `translate.googleapis.com`) and `clients5.google.com/translate_a/t?client=dict-chrome-ex` all report `en_vi_2023q1` and translate alike.
@@ -741,7 +790,7 @@ Decision (2026-12-03): the app icon is the same mark as the landing page logo, s
 - Both characters are drawn strokes, not font glyphs: the system fonts aren't licensed for a logo, and outlines from a font would be someone else's work.
 - Source: `scripts/app-icon.svg`, a full-bleed square; macOS applies its own rounded mask and edge. `swift scripts/make-app-icon.swift` renders it into `TransPop/Assets.xcassets/AppIcon.appiconset` (all sizes plus `Contents.json`); commit the PNGs it writes.
 - The app icon shows in Finder, the DMG, System Settings and notifications (the app has no Dock icon).
-- Menu bar icon: the same mark in one color, drawn in code (`TransPop/App/MenuBarIcon.swift`) as a template image, so macOS tints it for light, dark and highlighted menu bars and it is sharp at every scale. The "A" above, the popup below with 文 cut out of it (a clear blend mode, so the menu bar shows through). 18 × 16 pt, as tall as the old `character.bubble` symbol, with a 1 pt gap between the A and the popup's pointer (tried without one: the popup looked stuck to the A). To fit, the menu bar version has a slightly smaller A and a tighter popup than the app icon; 文 keeps its size. Strokes 1 pt (A) and 0.95 pt (文). With an important update waiting, a badge sits on the popup's top-right corner (see "10. Updates" → "Important updates").
+- Menu bar icon: the same mark in one color, drawn in code (`TransPop/App/MenuBarIcon.swift`) as a template image, so macOS tints it for light, dark and highlighted menu bars and it is sharp at every scale. The "A" above, the popup below with 文 cut out of it (a clear blend mode, so the menu bar shows through). 18 × 16 pt, as tall as the old `character.bubble` symbol, with a 1 pt gap between the A and the popup's pointer (tried without one: the popup looked stuck to the A). To fit, the menu bar version has a slightly smaller A and a tighter popup than the app icon; 文 keeps its size. Strokes 1 pt (A) and 0.95 pt (文). With an important update waiting, a badge sits on the popup's top-right corner (see "10. Updates" → "Important updates"). While live translation runs, the same kind of badge sits on the top-left corner with three level bars cut out of it (see "12. Live translation"); the icon is 2 pt wider for each badge, 22 pt with both.
 - Known limitation: on a 1x (non-Retina) display, 文 is about 9 pixels tall and blurs into the popup; the A and the popup still read. Retina displays show both characters clearly.
 - Change the mark on the landing branch and here together.
 

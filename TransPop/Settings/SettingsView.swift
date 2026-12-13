@@ -102,6 +102,31 @@ struct SettingsView: View {
                 GrammarEngineSettings(settings: settings)
             }
 
+            Section("Live translation") {
+                Picker(selection: $settings.liveEngine) {
+                    ForEach(LiveEngineChoice.allCases, id: \.self) { choice in
+                        if choice == .apple, appleAvailability != .installed {
+                            Text(choice.displayName + (appleAvailability == .needsDownload ? " · needs download" : " · not available"))
+                                .tag(choice)
+                                .selectionDisabled()
+                        } else {
+                            Text(choice.displayName).tag(choice)
+                        }
+                    }
+                } label: {
+                    Text("Engine")
+                    Text("Apple translates on this Mac; Google gets one request per subtitle line.")
+                }
+                Picker(selection: $settings.liveDisplay) {
+                    ForEach(LiveDisplay.allCases, id: \.self) { display in
+                        Text(display.displayName).tag(display)
+                    }
+                } label: {
+                    Text("Show")
+                    Text("The translation covers the original, or shows it above the translation.")
+                }
+            }
+
             Section("Privacy") {
                 Toggle(isOn: Binding(get: { settings.checksSensitiveText }, set: { settings.checksSensitiveText = $0 })) {
                     Text("Check for sensitive text before sending")
@@ -189,6 +214,9 @@ struct SettingsView: View {
     private func refreshAppleAvailability() async {
         let availability = await apple.availability(from: preferences.source, to: preferences.target)
         appleAvailability = availability
+        if settings.liveEngine == .apple, availability != .installed {
+            settings.liveEngine = .sameAsTranslation
+        }
         if preferences.engine == .apple, availability != .installed {
             settings.fallBackToGoogle(
                 reason: "Apple isn't available for \(preferences.source.displayName) → \(preferences.target.displayName), so Google is used."

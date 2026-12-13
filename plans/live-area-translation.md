@@ -212,7 +212,7 @@ Changes elsewhere:
   - Area selection, stream, change detection, translation, the box ("Translation only"), the start and stop menu items.
   - The area frame (resize, move, stop button), moving and resizing the box, and the menu bar icon variant (chosen from snapshots).
   - Tests.
-- **M2: settings and docs.**
+- **M2: settings and docs.** Done 2026-12-13: Settings → Live translation (Engine, Show), the original above the translation, the Privacy switch respected; DESIGN.md "12. Live translation", README.
   - The two settings ("Translation and original" display, engine choice).
   - README limitations, DESIGN.md section, CLAUDE.md self-test line.
 

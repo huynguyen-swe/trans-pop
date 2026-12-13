@@ -99,6 +99,37 @@ struct TranslationPreferencesTests {
         #expect(!second.preferences.fallbackEnabled)
     }
 
+    @Test func liveTranslationSettingsHaveDefaultsAndPersist() {
+        let defaults = UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
+        let first = AppSettings(defaults: defaults)
+        #expect(first.liveEngine == .sameAsTranslation)
+        #expect(first.liveDisplay == .translationOnly)
+        first.liveEngine = .apple
+        first.liveDisplay = .translationAndOriginal
+
+        let second = AppSettings(defaults: defaults)
+        #expect(second.liveEngine == .apple)
+        #expect(second.liveDisplay == .translationAndOriginal)
+    }
+
+    @Test func liveTranslationUsesItsOwnEngineAlone() {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
+        settings.setSource(.language(.english))
+        settings.setTarget(.japanese)
+        #expect(settings.livePreferences == settings.preferences)
+
+        settings.liveEngine = .apple
+        #expect(settings.livePreferences.engine == .apple)
+        #expect(!settings.livePreferences.fallbackEnabled) // never falls back to Google
+        #expect(settings.livePreferences.source == .language(.english))
+        #expect(settings.livePreferences.target == .japanese)
+        #expect(settings.preferences.engine == .google) // ⌥D keeps its own engine
+
+        settings.liveEngine = .google
+        #expect(settings.livePreferences.engine == .google)
+        #expect(!settings.livePreferences.fallbackEnabled)
+    }
+
     @Test func sensitiveTextCheckIsOnByDefaultAndPersists() {
         let defaults = UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
         let first = AppSettings(defaults: defaults)
