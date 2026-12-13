@@ -246,7 +246,15 @@ final class LiveAreaSession {
         readLoop?.cancel()
         translation?.cancel()
         let stream = self.stream
-        Task { await stream?.stop() }
+        let readLoop = self.readLoop, translation = self.translation
+        Task {
+            await stream?.stop()
+            // Once the run's last read and translation have finished, give the memory they freed back.
+            await readLoop?.value
+            await translation?.value
+            let (before, after) = MemoryRelief.returnFreedMemory()
+            AppLog.print("[live] stopped; memory \(before / 1_048_576) MB → \(after / 1_048_576) MB")
+        }
         removePointerMonitor()
         fill?.close()
         frame.close()

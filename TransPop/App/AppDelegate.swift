@@ -202,12 +202,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
-        // `--selftest-live-start x,y,w,h` starts live translation on that area, as if it had been drawn.
+        // `--selftest-live-start x,y,w,h [--stop-after N]` starts live translation on that area, as if it had been drawn.
         if let value = Self.argument(after: "--selftest-live-start") {
             let numbers = value.split(separator: ",").compactMap { Double($0) }
             if numbers.count == 4 {
                 let languages = (try? TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)) ?? nil
                 startLiveTranslation(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), languages: languages)
+                // `--stop-after N` stops it after N seconds (to measure what stopping gives back).
+                if let seconds = Self.argument(after: "--stop-after").flatMap(Double.init) {
+                    Task {
+                        try? await Task.sleep(for: .seconds(seconds))
+                        AppLog.print("[live] footprint before stopping: \(MemoryRelief.footprint() / 1_048_576) MB")
+                        liveSession?.stop()
+                    }
+                }
             }
         }
         // `--selftest-live-area x,y,w,h [options]` runs live translation of that area with no UI (plan 10).

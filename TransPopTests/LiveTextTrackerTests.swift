@@ -125,3 +125,11 @@ struct LiveAreaSessionTests {
         #expect(LiveAreaSession.outgoing(for: Self.card, checksSensitiveText: true, sendsOffMac: true) == .nothing)
     }
 }
+
+struct MemoryReliefTests {
+    @Test func reportsTheFootprintAroundTheRelief() {
+        #expect(MemoryRelief.footprint() > 0)
+        let (before, after) = MemoryRelief.returnFreedMemory()
+        #expect(before > 0 && after > 0)
+    }
+}
