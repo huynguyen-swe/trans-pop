@@ -200,6 +200,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
+        // `--selftest-live-area x,y,w,h [options]` runs live translation of that area with no UI (plan 10).
+        if let value = Self.argument(after: "--selftest-live-area") {
+            let numbers = value.split(separator: ",").compactMap { Double($0) }
+            if numbers.count == 4 {
+                LiveAreaSelfTest.run(area: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]),
+                                     service: service, preferences: settings.preferences)
+            }
+        }
         // `--selftest-settings-front` opens Settings while another app is active (no click, so macOS may
         // refuse to activate TransPop) and prints whether the window ended up in front.
         if CommandLine.arguments.contains("--selftest-settings-front") {

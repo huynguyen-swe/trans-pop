@@ -38,8 +38,9 @@ Added on 2026-12-13, with the user:
 ## How it works
 
 1. **Choose the area.** Same overlay as ⌥⇧D (`RegionSelectionOverlay`), same Screen Recording permission flow.
-2. **Capture continuously, only that area.** An `SCStream` uses `sourceRect` = the area, at the display's pixel scale, without the cursor. It runs at a low frame rate (`minimumFrameInterval`; starting point 2–4 frames a second, fixed in M0 from measurements).
-3. **Never read our own translation.** The stream's `SCContentFilter` excludes TransPop's windows, as `ScreenAreaCapture` already does. The overlay covering the subtitle is therefore not in the frames: TransPop always sees the original underneath.
+2. **Capture continuously, only that area.** An `SCStream` uses `sourceRect` = the area, at the display's pixel scale, without the cursor. It runs at **3 frames a second** (`minimumFrameInterval`; chosen in M0, see "M0 results").
+3. **Never read our own translation.** The stream's `SCContentFilter` excludes TransPop's application, so all its windows, including ones opened later (the translation box), are left out of the frames: TransPop always sees the original underneath.
+   - TransPop is only listed for exclusion while it has a window on screen (M0). So the area frame is shown first, the session waits until the window server reports it visible (`NSWindow.waitUntilVisible()`, about 30 ms), and only then builds the filter. If TransPop still isn't listed, the stream refuses to start rather than read its own translation.
 4. **Translate only when the text changes.** In a video every frame differs, so image changes can't be the signal.
    - Each sampled frame is read with Vision, giving the text and the position of each line.
    - The text is normalized (whitespace, case of OCR noise) and compared with the last text.
@@ -54,7 +55,7 @@ Added on 2026-12-13, with the user:
    - With "Translation and original", the box shows the original above the translation.
    - The text size follows the original's line height, within limits.
    - Colors: solid dark background with white text, the same in light and dark mode. No vibrancy or materials, so none of the popup's color rules apply.
-7. **Expected latency:** OCR about 50–150 ms plus Google about 250 ms, so the translation shows about 0.3–0.6 s after the subtitle appears. Measured in M0.
+7. **Latency** (M0, 3 frames a second): the translation shows about 0.8 s after the subtitle starts fading in. Most of it is waiting for frames (one interval to catch the subtitle, one more to confirm it); reading takes about 110–150 ms and Google about 75–130 ms.
 
 ## Area and box
 
@@ -131,7 +132,7 @@ New `LiveArea` folder:
 
 Changes elsewhere:
 
-- `TextRecognizer`: a variant that returns the lines in reading order (`RecognizeTextRequest`, or `RecognizeDocumentsRequest`; chosen in M0). Line rectangles are needed only for the text size.
+- `TextRecognizer`: a variant that returns the lines in reading order with `RecognizeTextRequest` (`.accurate`, language correction on; chosen in M0). Its line rectangles give the text size.
 - `StatusMenuController`: the start and stop items, and the icon state.
 - `MenuBarIcon`: the running variant.
 - `AppSettings`: the two settings.
@@ -150,6 +151,40 @@ Changes elsewhere:
   - snapshots of the frame, the box and the icon.
 - Live check: a real video with subtitles, light and dark mode, full-screen video, the frame on black bars, resizing and moving the area, moving and resizing the box, clicks through the inside, stopping each way.
 
+## M0 results (2026-12-13)
+
+**Setup.** MacBook Air M4, macOS 27, Retina display. `--selftest-live-area` (stream, reading, `LiveTextTracker`, translation into Vietnamese, no UI) on a 940×120 pt strip (1880×240 px), from an optimized debug build signed like releases. The test source was a separate process drawing moving shapes at 30 frames a second (so every frame differs, as in video) with white, black-outlined subtitles: 28 lines of one or two lines each, shown 1.8–3.4 s with a 0.25 s fade and 0.4–1.0 s gaps. Its log of when each subtitle appeared gave the latency. CPU is % of one core, sampled each second with `top`; 30–40 s per run.
+
+| Run | CPU avg (p90) | Memory | Read per frame | Subtitles read exactly | Translation shown after the subtitle starts |
+|---|---|---|---|---|---|
+| Capture only, 2 or 4 fps | 0.1% | 25 MB | – | – | – |
+| Documents request, 1 fps | 9.8% (12.9%) | 139 MB | 132 ms | 3 of 11 | ~2.0 s |
+| Documents, 2 fps | 19.5% (26.9%) | 158 MB | 134 ms | 9 of 11 * | ~1.0 s |
+| Documents, 3 fps | 21.6% (27.7%) | 102 MB | 111 ms | 8 of 8 | 0.78 s |
+| Documents, 4 fps | 28.1% (36.3%) | 129 MB | 110 ms | 10 of 11 * | 0.69 s |
+| Documents, 4 fps, 1× pixels (940×120) | 26.4% (32.1%) | 125 MB | 107 ms | 8 of 8 | 0.70 s |
+| Text request `.accurate`, 2 fps | 15.7% (19.3%) | 128 MB | 118 ms | 8 of 8 | 1.2 s |
+| Text `.accurate`, 3 fps | 21.1% (27.2%) | 128 MB | 109 ms | 8 of 8 | 0.83 s |
+| Text `.accurate`, 4 fps | 27.6% (36.9%) | 106 MB | 107 ms | 8 of 8 | 0.60 s |
+| Text `.fast`, 2 fps | 4.4% (5.9%) | 72 MB | 21 ms | 2 of 8 | – |
+| Paused after 10 s (documents, 2 fps) | 4.3% over the run | 76 MB | – | – | – |
+
+\* The misses were frames where another window covered the test strip, not misreads.
+
+**What it shows**
+- **Capturing costs nothing; reading is the whole cost**, about 7% of a core per frame per second.
+- **1 frame a second is too slow**: the "same text on 2 frames" rule then needs 2 s, and short subtitles are gone before they count.
+- **3 frames a second is the default**: every subtitle read, about 0.8 s to the translation, about 21% of one core. 4 fps saves about 0.15 s for about 6 more points of CPU.
+- **Fewer pixels barely help** (1× vs 2×: 26% vs 28%): Vision scales the image itself. The capture stays at the display's scale.
+- **`.fast` recognition misreads subtitles** over moving video (2 of 8): not usable.
+- **`RecognizeTextRequest` `.accurate` is chosen**: as exact as the documents request at the same cost, and it gives line rectangles (for the text size). Lines are ordered top to bottom.
+- **A paused video costs almost nothing**: ScreenCaptureKit marked 43 of 63 frames unchanged, and they weren't read.
+- **Translation is quick**: 75–130 ms per line with Google, lower with repeated lines (cache).
+- **Memory** while running is about 100–160 MB, mostly Vision's models. M1 checks that it is released after stopping.
+- **The overlay was read back at first.** With no TransPop window on screen when the filter was made, TransPop wasn't among ScreenCaptureKit's applications, nothing was excluded, and a TransPop window opened later over the area was read. With the frame shown first (and visible), the later window was left out in every run (0 reads in 4 runs) and the subtitles under it were read correctly. See "How it works", step 3.
+
+**Possible later:** confirming a new text sooner (an extra read right after it first appears, instead of waiting a full interval) would bring 3 fps close to 4 fps latency for one extra read per subtitle.
+
 ## Milestones
 
 - **M0: measurements (no UI).**
@@ -159,6 +194,7 @@ Changes elsewhere:
   - Which common video sources capture as black.
   - Which Vision request reads subtitle lines best, in reading order.
   - The results decide the frame rate and are recorded here.
+  - Done 2026-12-13; see "M0 results". Which video sources capture as black moved to M1's live check, since it needs the user's own streaming accounts.
 - **M1: live translation.**
   - Area selection, stream, change detection, translation, the box ("Translation only"), the start and stop menu items.
   - The area frame (resize, move, stop button), moving and resizing the box, and the menu bar icon variant (chosen from snapshots).
