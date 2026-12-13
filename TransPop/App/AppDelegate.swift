@@ -202,19 +202,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 translateText(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), source: "selftest")
             }
         }
-        // `--selftest-live-start x,y,w,h [--stop-after N]` starts live translation on that area, as if it had been drawn.
+        // `--selftest-live-start x,y,w,h [--stop-after N [--runs R]]` starts live translation on that area, as
+        // if it had been drawn. `--stop-after` stops it after N seconds; `--runs` starts it again R times in
+        // all, printing the footprint after each stop (to check that repeated runs don't keep memory).
         if let value = Self.argument(after: "--selftest-live-start") {
             let numbers = value.split(separator: ",").compactMap { Double($0) }
             if numbers.count == 4 {
+                let area = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
                 let languages = (try? TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)) ?? nil
-                startLiveTranslation(in: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), languages: languages)
-                // `--stop-after N` stops it after N seconds (to measure what stopping gives back).
                 if let seconds = Self.argument(after: "--stop-after").flatMap(Double.init) {
+                    let runs = Self.argument(after: "--runs").flatMap(Int.init) ?? 1
                     Task {
-                        try? await Task.sleep(for: .seconds(seconds))
-                        AppLog.print("[live] footprint before stopping: \(MemoryRelief.footprint() / 1_048_576) MB")
-                        liveSession?.stop()
+                        for run in 1...runs {
+                            startLiveTranslation(in: area, languages: languages)
+                            try? await Task.sleep(for: .seconds(seconds))
+                            AppLog.print("[live] run \(run): footprint before stopping \(MemoryRelief.footprint() / 1_048_576) MB")
+                            liveSession?.stop()
+                            try? await Task.sleep(for: .seconds(5))
+                            AppLog.print("[live] run \(run): footprint 5 s after stopping \(MemoryRelief.footprint() / 1_048_576) MB")
+                        }
                     }
+                } else {
+                    startLiveTranslation(in: area, languages: languages)
                 }
             }
         }
