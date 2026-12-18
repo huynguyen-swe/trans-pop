@@ -235,6 +235,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      service: service, preferences: settings.preferences)
             }
         }
+        // `--selftest-speech-assets [--release]` lists (and lets go of) the speech models TransPop holds.
+        if CommandLine.arguments.contains("--selftest-speech-assets") {
+            LiveCaptionsSelfTest.assets()
+        }
+        // `--selftest-live-captions <locale> [options]` taps the sound the Mac plays, recognizes it and
+        // translates each sentence with the live engine, with no UI (plan 12).
+        if let identifier = Self.argument(after: "--selftest-live-captions") {
+            let locale = Locale(identifier: identifier)
+            var preferences = settings.preferences
+            if let code = locale.language.languageCode?.identifier, let language = Language(code: code) {
+                preferences.source = .language(language)
+            }
+            let service = service, settings = settings, apple = apple, spoken = preferences
+            let translate: LiveCaptionsSelfTest.Translate = { (text: String) async throws -> (text: String, engine: String) in
+                let installed = await apple.availability(from: spoken.source, to: spoken.target) == .installed
+                var live = settings.livePreferences(appleInstalled: installed)
+                live.source = spoken.source
+                guard let prepared = TextPreprocessor.prepare(text) else { return (text: "", engine: "-") }
+                let outcome = try await service.translate(prepared, preferences: live, dictionary: false)
+                return (text: outcome.translation.text, engine: "\(outcome.engine)")
+            }
+            LiveCaptionsSelfTest.run(locale: locale, translate: CommandLine.arguments.contains("--no-translate") ? nil : translate)
+        }
         // `--selftest-settings-front` opens Settings while another app is active (no click, so macOS may
         // refuse to activate TransPop) and prints whether the window ended up in front.
         if CommandLine.arguments.contains("--selftest-settings-front") {
