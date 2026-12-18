@@ -282,6 +282,8 @@ kbd {
 .band h2 { margin: 0 0 10px; font-size: 40px; font-weight: 800; letter-spacing: -0.02em; }
 .band p { margin: 0 0 24px; color: #4A4224; font-size: 17px; }
 .band .btn.dark { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
+.band .sponsor-note { margin: 22px 0 0; font-size: 15px; }
+.band .sponsor-note a { color: var(--ink); font-weight: 600; }
 .band .btn.ghost { border-color: var(--ink); background: transparent; color: var(--ink); }
 
 /* The footer matches the header: warm gray with a hairline. */

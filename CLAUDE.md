@@ -31,6 +31,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 ## Content
 
 - Facts (features, shortcuts, requirements, install steps, privacy) come from `main`'s README: `git show main:README.md`. Don't invent or promise features the app doesn't have.
+- Sponsor links go to `https://github.com/sponsors/huynguyen-swe` in three places: the header ("♡ Sponsor", hidden on phones with the other text links), one line under the closing band's buttons, and the footer. No Sponsor button next to Download: Download stays the one main action. The heart is a text glyph in the text color, not a new hue.
 - Under the Download button, a quiet gray box (`.first-launch`) says that macOS blocks the first launch because the app isn't notarized, and names **Open Anyway**, so visitors aren't surprised before they reach the install steps. Keep it in step with install step 2.
 - Screenshots in `assets/images/` come from `main`'s screenshot pipeline (`scripts/compose-readme-scene.swift`, `scripts/compose-ocr-scene.swift`, with `--dark` for the dark versions). The dictionary and grammar scenes are rendered with `--selection FFD84D` so the selection matches the page's yellow; the others are copies of `main`'s `docs/images/` (`git show main:docs/images/<name>.png > assets/images/<name>.png`).
 - Each screenshot on the page has a `-dark.png` twin in a `<picture>` source with `class="dark-source"` (the theme switch rewrites its `media`). Keep both in step, and their `width`/`height` attributes right.
