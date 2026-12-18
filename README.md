@@ -206,6 +206,10 @@ Debug builds also accept launch arguments for checks without selecting text, e.g
 - Live translation: videos with copy protection (many paid streaming services) capture as black, so there is nothing to read. The area doesn't follow a moving window and stays on the display it was drawn on. The pointer doesn't change shape over the frame while the video's app is in front (macOS only lets the active app change it); the frame shows a move or resize sign instead.
 - Requests to the Google endpoints use TLS 1.2: in November 2026 Google answered TLS 1.3 requests from app bundles with HTTP 429 (see DESIGN.md).
 
+## Support
+
+TransPop is free and open source, with no ads, no tracking and no account. If it saves you time, you can support its development on **[GitHub Sponsors](https://github.com/sponsors/huynguyen-swe)**.
+
 ## License
 
 [GPL-3.0](LICENSE)

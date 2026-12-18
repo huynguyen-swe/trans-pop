@@ -292,6 +292,7 @@ Visual rules:
 | | Status line | "Last checked ‹date›." / "Checking…" / "TransPop ‹version› is the latest version." / "Couldn't check for updates (‹reason›)." + **Check for Updates**. With an update known: "TransPop ‹version› is available (you have ‹current›)." + "Release notes ↗" + **Skip This Version** · **Update Now** (or **Download ↗**); see "10. Updates" |
 | Permissions | Accessibility (named as in System Settings, see below) | Status dot (Granted / Not granted) + "Open System Settings" button; note "Needed to read selected text (⌥D)." |
 | | Screen Recording | Same; note "Needed to read text in a screen area (⌥⇧D)." Not granted → the button asks first (lists TransPop in the pane), then opens it |
+| Support | "Support TransPop" with "TransPop is free, with no ads or tracking. If it saves you time, you can sponsor its development." | "♡ Sponsor ↗" button: opens the GitHub Sponsors page in the browser. Last section before the footer, so it never sits between settings (added 2026-12-18) |
 | Footer | Version label | "Quit TransPop" button |
 
 **Menu bar menu** (icon: `MenuBarIcon`, see "App icon"):

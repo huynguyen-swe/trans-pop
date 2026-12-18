@@ -31,6 +31,8 @@ struct SettingsView: View {
     })
 
     private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
+    /// The developer's GitHub Sponsors page (Settings → Support TransPop).
+    private static let sponsorURL = URL(string: "https://github.com/sponsors/huynguyen-swe")!
 
     private var preferences: TranslationPreferences { settings.preferences }
 
@@ -188,6 +190,21 @@ struct SettingsView: View {
                     } else {
                         // Asking first lists TransPop in the pane.
                         ScreenRecordingPermission.requestAndOpenSystemSettings()
+                    }
+                }
+            }
+
+            Section {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Support TransPop")
+                        Text("TransPop is free, with no ads or tracking. If it saves you time, you can sponsor its development.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { NSWorkspace.shared.open(Self.sponsorURL) } label: {
+                        Label("Sponsor ↗", systemImage: "heart")
                     }
                 }
             }
