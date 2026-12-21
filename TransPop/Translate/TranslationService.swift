@@ -183,7 +183,7 @@ struct TranslationService {
         if let detected = detector.detect(text) {
             if detected == into { return (into, into) }
             guard await apple.availability(from: detected, to: into) == .installed else {
-                throw TranslationError.engineUnavailable
+                throw TranslationError.appleUnavailable(from: detected, to: into)
             }
             return (detected, into)
         }

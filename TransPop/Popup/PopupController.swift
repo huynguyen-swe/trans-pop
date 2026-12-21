@@ -45,6 +45,8 @@ final class PopupController {
     var backEnabled = false
     /// Called with the choice made in the sensitive text warning (click, ↩, ⌘↩, ⇧⌘↩).
     var onSensitiveChoice: ((SensitiveChoice) -> Void)?
+    /// Called with the button clicked in live translation's engine prompt (Cancel closes the popup first).
+    var onLiveEngineChoice: ((LiveEnginePromptChoice) -> Void)?
     /// Shown with the current result; set together with the state (`update(_:protection:)`).
     private var protection: ResultProtection?
     /// Set when TransPop activated itself for this popup (screen area); gets activation back on close.
@@ -221,6 +223,11 @@ final class PopupController {
                 onChoose: { [weak self] choice in self?.onSensitiveChoice?(choice) },
                 onHover: { [weak self] choice in self?.hoverSensitive(choice) },
                 onBack: backAction
+            ))
+        } else if case .liveEngine(let prompt) = state {
+            size = content.applyLiveEnginePrompt(LiveEnginePromptView(
+                prompt: prompt,
+                onChoose: { [weak self] choice in self?.onLiveEngineChoice?(choice) }
             ))
         } else if case .languageList(let chooser) = state {
             size = content.applyLanguageList(LanguageListView(

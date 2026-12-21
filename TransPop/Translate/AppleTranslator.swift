@@ -75,7 +75,7 @@ struct AppleTranslator: AppleTranslating {
 
     func translate(_ text: String, from source: Language, to target: Language) async throws -> Translation {
         guard await availability(from: source, to: target) == .installed else {
-            throw TranslationError.engineUnavailable
+            throw TranslationError.appleUnavailable(from: source, to: target)
         }
         let session = TranslationSession(installedSource: source.localeLanguage, target: target.localeLanguage)
         do {
@@ -89,6 +89,12 @@ struct AppleTranslator: AppleTranslating {
             throw TranslationError.engineFailed
         }
     }
+}
+
+extension AppleTranslator {
+    /// System Settings → General → Language & Region → Translation Languages, where the user gets
+    /// Apple's languages (TransPop never downloads them itself).
+    static let languagesSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
 }
 
 /// Remembered availability per pair, for the session.

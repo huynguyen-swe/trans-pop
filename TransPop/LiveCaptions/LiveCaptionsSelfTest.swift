@@ -16,7 +16,12 @@ import Speech
 /// `--download` (only after the user agreed: downloads the language's model when it isn't on the Mac;
 /// without it the run stops),
 /// `--pid <pid>` (that process only, muted so nothing is heard: for a known test source such as
-/// `afplay <file>`, without capturing anything else the Mac plays). TransPop can't tap its own sound
+/// `afplay <file>`, without capturing anything else the Mac plays), `--io-frames N` (the tap's I/O
+/// buffer in frames at its rate; default Core Audio's ~10 ms), `--detector low|medium|high` (adds
+/// `SpeechDetector`, which lets the recognizer skip stretches without speech), `--split-after S`
+/// (when the text being spoken has gone S seconds past the last final result, finalizes it through
+/// the end of the audio it covers, so long speech without pauses still comes in pieces).
+/// TransPop can't tap its own sound
 /// (its I/O block never ran, M0), so the test source has to be another process.
 /// Lines carry Unix times in seconds, so they can be matched with the test source's own log.
 @MainActor
@@ -74,7 +79,7 @@ enum LiveCaptionsSelfTest {
             let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: reporting,
                                                 attributeOptions: [.audioTimeRange])
             module = transcriber
-            results = stream(transcriber.results) { RecognizedText(text: String($0.text.characters), isFinal: $0.isFinal, range: $0.range) }
+            results = stream(transcriber.results) { RecognizedText(text: String($0.text.characters), isFinal: $0.isFinal, range: $0.range, wordEnds: wordEnds($0.text)) }
             log("recognizer SpeechTranscriber \(locale.identifier), reporting \(reporting.map { "\($0)" }.sorted())")
         default:
             guard let locale = dictationLocale else { throw Failure("DictationTranscriber doesn't support \(requested.identifier)") }
@@ -83,7 +88,7 @@ enum LiveCaptionsSelfTest {
             let transcriber = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
                                                    reportingOptions: reporting, attributeOptions: [.audioTimeRange])
             module = transcriber
-            results = stream(transcriber.results) { RecognizedText(text: String($0.text.characters), isFinal: $0.isFinal, range: $0.range) }
+            results = stream(transcriber.results) { RecognizedText(text: String($0.text.characters), isFinal: $0.isFinal, range: $0.range, wordEnds: wordEnds($0.text)) }
             log("recognizer DictationTranscriber \(locale.identifier), reporting \(reporting.map { "\($0)" }.sorted())")
         }
 
@@ -110,11 +115,29 @@ enum LiveCaptionsSelfTest {
             log("download done in \(ms(ContinuousClock.now - started)), \(progress.totalUnitCount) units")
         }
 
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
+        var modules: [any SpeechModule] = [module]
+        if let level = argument("--detector") {
+            let sensitivity: SpeechDetector.SensitivityLevel = level == "low" ? .low : level == "high" ? .high : .medium
+            let detector = SpeechDetector(detectionOptions: .init(sensitivityLevel: sensitivity), reportResults: true)
+            modules.append(detector)
+            log("speech detector \(sensitivity)")
+            Task {
+                var lastSpeech: Bool?
+                do {
+                    for try await result in detector.results where result.speechDetected != lastSpeech {
+                        lastSpeech = result.speechDetected
+                        log(String(format: "detector: %@ from %.2f s", result.speechDetected ? "speech" : "no speech", result.range.start.seconds))
+                    }
+                } catch {
+                    log("detector failed: \(error)")
+                }
+            }
+        }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
             throw Failure("no audio format for the recognizer")
         }
         log("analyzer format \(format)")
-        let analyzer = SpeechAnalyzer(modules: [module])
+        let analyzer = SpeechAnalyzer(modules: modules)
         let prepareStart = ContinuousClock.now
         try await analyzer.prepareToAnalyze(in: format)
         log("prepared in \(ms(ContinuousClock.now - prepareStart)); footprint \(MemoryRelief.footprint() / 1_048_576) MB")
@@ -125,11 +148,12 @@ enum LiveCaptionsSelfTest {
         let tap = SystemAudioTap()
         let level = state.level
         let muted = argument("--pid") != nil
-        try tap.start(source: source, muted: muted, outputFormat: format) { buffer in
+        let ioFrames = argument("--io-frames").flatMap(UInt32.init)
+        try tap.start(source: source, muted: muted, ioBufferFrames: ioFrames, outputFormat: format) { buffer in
             level.add(buffer)
             builder.yield(AnalyzerInput(buffer: buffer))
         }
-        log("tap started (\(source)); tap UID \(tap.tapUID); tap format \(tap.tapFormat.map { "\($0)" } ?? "-")")
+        log("tap started (\(source)); I/O buffer \(tap.ioBufferFrameSize) frames; tap UID \(tap.tapUID); tap format \(tap.tapFormat.map { "\($0)" } ?? "-")")
         let meter = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -140,6 +164,10 @@ enum LiveCaptionsSelfTest {
         }
 
         var translation: Task<Void, Never>?
+        let splitAfter = argument("--split-after").flatMap(Double.init)
+        let splitBack = argument("--split-back").flatMap(Double.init) ?? 0
+        var lastFinalEnd = 0.0
+        var splitPending = false
         let reader = Task {
             do {
                 for try await result in results {
@@ -149,8 +177,10 @@ enum LiveCaptionsSelfTest {
                     let lagText = lag.map { String(format: "%.2f s after the audio", $0) } ?? "-"
                     let rangeText = String(format: "audio %.2f–%.2f s", result.range.start.seconds, audioEnd)
                     if result.isFinal {
+                        lastFinalEnd = max(lastFinalEnd, audioEnd)
+                        splitPending = false
                         state.finalLags.append(lag ?? 0)
-                        log("FINAL (\(rangeText), \(lagText)): \(result.text)")
+                        log("FINAL (\(rangeText), \(lagText), \(result.wordEnds.count) timed words): \(result.text)")
                         guard let translate, !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                         let previous = translation
                         let text = result.text
@@ -170,7 +200,23 @@ enum LiveCaptionsSelfTest {
                     } else {
                         state.volatileCount += 1
                         if state.firstVolatileWall == nil { state.firstVolatileWall = wall }
-                        log("volatile (\(rangeText), \(lagText)): \(result.text)")
+                        log("volatile (\(rangeText), \(lagText), \(result.wordEnds.count) timed words): \(result.text)")
+                        // Long speech without pauses: finalize at the end of the second-to-last word
+                        // (the last one can still change), so the sentence comes in pieces.
+                        // Volatile results carry one time range for the whole text (finals carry one per
+                        // word, M0 2026-12-19), so without word times the cut is the end of the audio
+                        // the text covers.
+                        if let splitAfter, !splitPending, audioEnd - lastFinalEnd > splitAfter {
+                            let cut = result.wordEnds.count >= 2 && result.wordEnds[result.wordEnds.count - 2].seconds > lastFinalEnd
+                                ? result.wordEnds[result.wordEnds.count - 2]
+                                : CMTimeSubtract(result.range.end, CMTime(seconds: splitBack, preferredTimescale: 600))
+                            splitPending = true
+                            state.splits += 1
+                            log(String(format: "split: finalizing through %.2f s", cut.seconds))
+                            Task {
+                                do { try await analyzer.finalize(through: cut) } catch { log("split failed: \(error)") }
+                            }
+                        }
                     }
                 }
             } catch {
@@ -192,7 +238,7 @@ enum LiveCaptionsSelfTest {
         log("""
             summary: \(Int(seconds)) s, volatile \(state.volatileCount), final \(state.finalLags.count) \
             (lag after the audio \(stats(state.finalLags))), translated \(state.translateTimes.count) (\(stats(state.translateTimes))), \
-            failures \(state.failures); TransPop CPU \(String(format: "%.1f", cpu))% of one core, \
+            failures \(state.failures), splits \(state.splits); TransPop CPU \(String(format: "%.1f", cpu))% of one core, \
             footprint \(beforeStop / 1_048_576) MB before stopping
             """)
     }
@@ -230,6 +276,12 @@ enum LiveCaptionsSelfTest {
         let text: String
         let isFinal: Bool
         let range: CMTimeRange
+        /// Where each word ends in the audio (from the `audioTimeRange` attribute).
+        let wordEnds: [CMTime]
+    }
+
+    nonisolated private static func wordEnds(_ text: AttributedString) -> [CMTime] {
+        text.runs[\.audioTimeRange].compactMap { range, _ in range?.end }
     }
 
     private struct Failure: Error, CustomStringConvertible {
@@ -246,6 +298,7 @@ enum LiveCaptionsSelfTest {
         var finalLags: [Double] = []
         var translateTimes: [Duration] = []
         var failures = 0
+        var splits = 0
     }
 
     /// Frames and peak level of the tapped sound, collected on the tap's queue.

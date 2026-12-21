@@ -40,7 +40,7 @@ final class StubApple: AppleTranslating {
     func translate(_ text: String, from source: Language, to target: Language) async throws -> Translation {
         calls.append((text, source, target))
         if let failure { throw failure }
-        guard await availability(from: source, to: target) == .installed else { throw TranslationError.engineUnavailable }
+        guard await availability(from: source, to: target) == .installed else { throw TranslationError.appleUnavailable(from: source, to: target) }
         return Translation(text: "apple(\(text))", detectedSource: source.googleCode, word: nil)
     }
 }
@@ -120,6 +120,21 @@ struct TranslationServiceTests {
         #expect(outcome.engine == .google)
         #expect(outcome.usedFallback)
         #expect(apple.calls.isEmpty)
+    }
+
+    /// Without fallback (live translation), the error names the detected pair (plan 13, decision 7).
+    @Test func appleWithDetectedButMissingPairNamesItWithoutFallback() async throws {
+        let apple = StubApple(installed: [(.english, .vietnamese)])
+        var preferences = TranslationPreferences(source: .auto, target: .vietnamese, engine: .apple)
+        preferences.fallbackEnabled = false
+        let google = googleAnswering()
+        await #expect(throws: TranslationError.appleUnavailable(from: .greek, to: .vietnamese)) {
+            _ = try await TranslationService(google: google, apple: apple, detector: StubDetector(detected: .greek))
+                .translate("Καλημέρα σε όλους", preferences: preferences)
+        }
+        #expect(google.calls.isEmpty) // nothing sent
+        #expect(TranslationError.appleUnavailable(from: .greek, to: .vietnamese).localizedDescription
+            == "Apple can't translate Greek → Vietnamese on this Mac.")
     }
 
     @Test func appleReturnsTextAlreadyInTheTargetLanguageAsIs() async throws {

@@ -21,7 +21,10 @@ enum PopupState: Equatable {
     case readText(String, ActionMenuModel)
     /// Text that looks sensitive, held back: what was found and the choices (plan 6).
     case sensitive(SensitivePrompt)
-    /// A custom LLM settings problem, shown with an "Open Settings" link.
+    /// Live translation's engine can't translate the pair here: what is missing and the choices (plan 13).
+    case liveEngine(LiveEnginePrompt)
+    /// A problem fixed in TransPop's Settings (a custom LLM setting, a "Translate from" language
+    /// that can't be read from the screen), shown with an "Open Settings" link.
     case settingsProblem(String)
     case message(String)
     /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
@@ -40,6 +43,7 @@ enum PopupState: Equatable {
         case .rewrite(let presentation): presentation.output
         case .actionMenu, .languageList: ""
         case .sensitive(let prompt): prompt.title
+        case .liveEngine(let prompt): prompt.title
         case .readText(let text, _): text
         case .settingsProblem(let text): text
         case .message(let text): text
@@ -58,7 +62,7 @@ enum PopupState: Equatable {
     /// Loading and messages use the secondary text color; results use the primary one.
     var isSecondary: Bool {
         switch self {
-        case .result, .rewrite, .actionMenu, .languageList, .readText, .sensitive: false
+        case .result, .rewrite, .actionMenu, .languageList, .readText, .sensitive, .liveEngine: false
         default: true
         }
     }
@@ -297,6 +301,11 @@ final class PopupContentView: NSView {
 
     /// Shows the sensitive text warning and returns its size.
     func applySensitivePrompt(_ view: SensitivePromptView) -> CGSize {
+        applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
+    }
+
+    /// Shows live translation's engine prompt and returns its size.
+    func applyLiveEnginePrompt(_ view: LiveEnginePromptView) -> CGSize {
         applyHosted(AnyView(view), maxHeight: .greatestFiniteMagnitude)
     }
 

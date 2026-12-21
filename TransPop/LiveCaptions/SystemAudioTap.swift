@@ -38,6 +38,8 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
     private var ioProcID: AudioDeviceIOProcID?
     private(set) var tapFormat: AVAudioFormat?
     private(set) var tapUID = ""
+    /// The aggregate device's I/O buffer size in frames, read back after starting.
+    private(set) var ioBufferFrameSize: UInt32 = 0
 
     /// What the I/O block saw, for the self-test (written on the tap's queue, read after a run).
     final class Counters: @unchecked Sendable {
@@ -57,7 +59,10 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
 
     deinit { stop() }
 
-    func start(source: Source, muted: Bool = false, outputFormat: AVAudioFormat, onBuffer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+    /// `ioBufferFrames`: the aggregate device's I/O buffer size in frames at the tap's rate (nil keeps
+    /// Core Audio's default, about 10 ms). Larger buffers mean fewer callbacks and conversions.
+    func start(source: Source, muted: Bool = false, ioBufferFrames: UInt32? = nil, outputFormat: AVAudioFormat,
+               onBuffer: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
         let description: CATapDescription
         switch source {
         case .allSound:
@@ -106,6 +111,15 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
             ]],
         ]
         try check("AudioHardwareCreateAggregateDevice", AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID))
+        if var frames = ioBufferFrames {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize, mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            try check("setting the I/O buffer size",
+                      AudioObjectSetPropertyData(aggregateID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &frames))
+        }
+        var actualFrames: UInt32 = 0
+        _ = Self.read(kAudioDevicePropertyBufferFrameSize, of: aggregateID, into: &actualFrames)
+        ioBufferFrameSize = actualFrames
 
         let ratio = outputFormat.sampleRate / inputFormat.sampleRate
         let counters = counters
@@ -185,7 +199,7 @@ nonisolated final class SystemAudioTap: @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private static func read<T>(_ selector: AudioObjectPropertySelector, of object: AudioObjectID, into value: inout T) -> OSStatus {
+    private static func read<T: BitwiseCopyable>(_ selector: AudioObjectPropertySelector, of object: AudioObjectID, into value: inout T) -> OSStatus {
         var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(MemoryLayout<T>.size)

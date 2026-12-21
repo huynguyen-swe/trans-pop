@@ -120,7 +120,13 @@ struct TranslationPreferencesTests {
         settings.setSource(.language(.english))
         settings.setTarget(.japanese)
         settings.liveEngine = .sameAsTranslation
-        #expect(settings.livePreferences == settings.preferences)
+        #expect(settings.livePreferences.engine == settings.preferences.engine)
+        #expect(settings.preferences.fallbackEnabled) // ⌥D falls back…
+        #expect(!settings.livePreferences.fallbackEnabled) // …live translation never does
+        settings.setEngine(.apple)
+        #expect(settings.livePreferences.engine == .apple)
+        #expect(!settings.livePreferences.fallbackEnabled)
+        settings.setEngine(.google)
 
         settings.liveEngine = .apple
         #expect(settings.livePreferences.engine == .apple)
@@ -136,22 +142,13 @@ struct TranslationPreferencesTests {
 
     @Test func settingsWarnWhenLiveTranslationUsesGoogle() {
         let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
-        #expect(!settings.liveUsesGoogle(appleInstalled: true)) // the default, Apple
-        #expect(settings.liveUsesGoogle(appleInstalled: false)) // Apple gives way to Google
+        #expect(!settings.liveUsesGoogle) // the default, Apple
         settings.liveEngine = .sameAsTranslation
-        #expect(settings.liveUsesGoogle(appleInstalled: true))
+        #expect(settings.liveUsesGoogle)
         settings.setEngine(.apple)
-        #expect(!settings.liveUsesGoogle(appleInstalled: true))
+        #expect(!settings.liveUsesGoogle)
         settings.liveEngine = .google
-        #expect(settings.liveUsesGoogle(appleInstalled: true))
-    }
-
-    @Test func appleGivesWayToTheTranslationEngineWithoutItsLanguages() {
-        let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
-        #expect(settings.liveEngine == .apple)
-        #expect(settings.livePreferences(appleInstalled: false) == settings.preferences)
-        settings.liveEngine = .google
-        #expect(settings.livePreferences(appleInstalled: false).engine == .google)
+        #expect(settings.liveUsesGoogle)
     }
 
     @Test func sensitiveTextCheckIsOnByDefaultAndPersists() {
