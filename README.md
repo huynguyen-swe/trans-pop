@@ -49,7 +49,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 - macOS 26 or later (tested on macOS 27)
 - Xcode 27 to build from source
 - Accessibility permission, called "Device Control and Data Access" on macOS 27 (to read the selected text in other apps)
-- Screen Recording permission, only for **⌥⇧D** (to read text in a screen area)
+- Screen Recording permission, only to read text in a screen area (**⌥⇧D**, Select text in screen area, live translation)
 
 ## Build and run
 
@@ -101,7 +101,7 @@ Then set `DEVELOPMENT_TEAM` in `Config/Signing.local.xcconfig` to your team ID (
 ### Permissions
 
 - **Accessibility** (⌥D): on first use, choose **Grant Accessibility access…** in the menu bar menu (or **Open System Settings** in the popup) and enable TransPop in System Settings → Privacy & Security → Accessibility. On macOS 27 this permission is called **Device Control and Data Access**, and the menu item and Settings use that name.
-- **Screen Recording** (⌥⇧D only): asked for the first time you press ⌥⇧D. Enable TransPop in System Settings → Privacy & Security → Screen & System Audio Recording; macOS may ask you to quit and reopen TransPop. After the first ⌥⇧D the menu shows **Grant Screen Recording access…** while it's missing. The first capture may also show a macOS alert saying TransPop wants to "bypass the system private window picker". macOS shows it for every app that captures the screen directly; either button is fine once Screen Recording is on, and it may come back later. TransPop never records audio.
+- **Screen Recording** (screen areas only): asked the first time you read a screen area (⌥⇧D, Select text in screen area, live translation). Enable TransPop in System Settings → Privacy & Security → Screen & System Audio Recording; macOS may ask you to quit and reopen TransPop. After that first time the menu shows **Grant Screen Recording access…** while it's missing. The first capture may also show a macOS alert saying TransPop wants to "bypass the system private window picker". macOS shows it for every app that captures the screen directly; either button is fine once Screen Recording is on, and it may come back later. TransPop never records audio.
 
 Settings → Permissions shows both, each with a button that opens its pane.
 
@@ -163,7 +163,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
-- **Live translation** uses Apple on this Mac by default, so nothing is sent; without Apple's languages for From → Into, or with another engine chosen, every new text in the area goes to that engine while it runs (with Google, one request per subtitle line). Frames stay in memory and are released once read. With the sensitive text check on, keys, card numbers and the like are hidden before sending and put back in the translation, without asking.
+- **Live translation** uses Apple on this Mac by default, so nothing is sent. When Apple can't translate From → Into on this Mac, it asks before it starts (get the languages, or use Google for that run) and never switches engines on its own. With Google, every new text in the area is sent while it runs (one request per subtitle line). Frames stay in memory and are released once read. With the sensitive text check on, keys, card numbers and the like are hidden before sending and put back in the translation, without asking.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
 - **Sensitive text**: with the check on (Settings → Privacy, on by default), text that contains a key, a sign-in token, a card number or a password copied from a password manager isn't sent until you choose. "On this Mac" uses Apple Translation or Apple Intelligence; "Hide it" sends the text with those parts replaced by placeholders. Results of such text aren't cached, never fall back to the other engine, and say where they were processed. Passwords written as plain words ("password: …") and keys with no published format aren't detected.
