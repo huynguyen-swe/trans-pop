@@ -46,8 +46,12 @@ nonisolated enum TranslationError: LocalizedError, Equatable {
     case rateLimited
     case httpStatus(Int)
     case unexpectedResponse
-    /// Apple's language pack for the pair isn't installed (or the pair isn't supported).
+    /// Apple's language pack for the pair isn't installed (or the pair isn't supported), and the
+    /// source language isn't known ("Detect language" found none with a pack).
     case engineUnavailable
+    /// Apple's languages for this pair aren't on this Mac (or Apple doesn't translate it). Named, so
+    /// the user knows which languages are missing (plan 13, decision 7).
+    case appleUnavailable(from: Language, to: Language)
     /// Apple's translation failed for another reason.
     case engineFailed
 
@@ -68,6 +72,8 @@ nonisolated enum TranslationError: LocalizedError, Equatable {
             "Google sent an unexpected response."
         case .engineUnavailable:
             "Apple can't translate this language pair yet."
+        case .appleUnavailable(let source, let target):
+            "Apple can't translate \(source.displayName) → \(target.displayName) on this Mac."
         case .engineFailed:
             "Apple couldn't translate this text."
         }

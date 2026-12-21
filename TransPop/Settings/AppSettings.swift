@@ -79,30 +79,24 @@ final class AppSettings {
         didSet { defaults.set(liveDarkensArea, forKey: Key.liveDarkensArea) }
     }
 
-    /// The settings live translation translates with: the languages as for ⌥D, and its own engine.
-    /// A chosen engine is used alone, so "Apple (on this Mac)" never falls back to Google.
-    var livePreferences: TranslationPreferences { livePreferences(appleInstalled: true) }
-
-    /// Whether live translation will ask Google (Settings warns about Google's limits then).
-    func liveUsesGoogle(appleInstalled: Bool) -> Bool {
-        livePreferences(appleInstalled: appleInstalled).engine == .google
-    }
-
-    /// With `appleInstalled` false (Apple's languages for From → Into aren't on this Mac), Apple
-    /// gives way to the Translation engine, so live translation still works with the default.
-    func livePreferences(appleInstalled: Bool) -> TranslationPreferences {
+    /// The settings live translation (and captions) translate with: the languages as for ⌥D, and
+    /// the live engine. Live features never switch engines on their own (plan 13, decision 6): the
+    /// fallback switch is for one-off translations, and "Same as Translation engine" means the
+    /// same engine choice, not its fallback. When Apple can't translate the pair, the user is asked
+    /// before the run starts (`LiveReadiness`).
+    var livePreferences: TranslationPreferences {
         var live = preferences
-        switch liveEngine == .apple && !appleInstalled ? .sameAsTranslation : liveEngine {
+        live.fallbackEnabled = false
+        switch liveEngine {
         case .sameAsTranslation: break
-        case .google:
-            live.engine = .google
-            live.fallbackEnabled = false
-        case .apple:
-            live.engine = .apple
-            live.fallbackEnabled = false
+        case .google: live.engine = .google
+        case .apple: live.engine = .apple
         }
         return live
     }
+
+    /// Whether live translation will ask Google (Settings warns about Google's limits then).
+    var liveUsesGoogle: Bool { livePreferences.engine == .google }
 
     /// Where the custom LLM's requests go ("api.example.com"), for the sensitive text warning.
     var customLLMHost: String {

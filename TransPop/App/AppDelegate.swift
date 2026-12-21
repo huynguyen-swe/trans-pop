@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onOpenSettings = { [weak self] in self?.openSettings() }
         popup.onBack = { [weak self] in self?.showReadText(highlighting: self?.readTextLastAction) }
         popup.onSensitiveChoice = { [weak self] choice in self?.chooseForSensitive(choice) }
+        popup.onLiveEngineChoice = { [weak self] choice in self?.chooseLiveEngine(choice) }
         HotKeyAction.allCases.forEach(registerSavedHotKey)
 
         #if DEBUG
@@ -214,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let runs = Self.argument(after: "--runs").flatMap(Int.init) ?? 1
                     Task {
                         for run in 1...runs {
-                            startLiveTranslation(in: area, languages: languages)
+                            startLiveTranslation(in: area, languages: languages, usesGoogle: false)
                             try? await Task.sleep(for: .seconds(seconds))
                             AppLog.print("[live] run \(run): footprint before stopping \(MemoryRelief.footprint() / 1_048_576) MB")
                             liveSession?.stop()
@@ -223,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         }
                     }
                 } else {
-                    startLiveTranslation(in: area, languages: languages)
+                    startLiveTranslation(in: area, languages: languages, usesGoogle: false)
                 }
             }
         }
@@ -239,6 +240,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--selftest-speech-assets") {
             LiveCaptionsSelfTest.assets()
         }
+        // `--selftest-live-readiness [--spoken <locale>] [--all-pairs]` prints what this Mac has for the live
+        // features; `--selftest-translation-prompt <from> <into>` tries macOS's download prompt (plan 13).
+        if CommandLine.arguments.contains("--selftest-live-readiness") {
+            LiveReadinessSelfTest.run(preferences: settings.preferences, liveEngine: settings.liveEngine, apple: apple)
+        }
+        if let source = Self.argument(after: "--selftest-translation-prompt"),
+           let index = CommandLine.arguments.firstIndex(of: source), CommandLine.arguments.indices.contains(index + 1) {
+            LiveReadinessSelfTest.prompt(from: source, to: CommandLine.arguments[index + 1])
+        }
         // `--selftest-live-captions <locale> [options]` taps the sound the Mac plays, recognizes it and
         // translates each sentence with the live engine, with no UI (plan 12).
         if let identifier = Self.argument(after: "--selftest-live-captions") {
@@ -247,10 +257,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let code = locale.language.languageCode?.identifier, let language = Language(code: code) {
                 preferences.source = .language(language)
             }
-            let service = service, settings = settings, apple = apple, spoken = preferences
+            let service = service, settings = settings, spoken = preferences
             let translate: LiveCaptionsSelfTest.Translate = { (text: String) async throws -> (text: String, engine: String) in
-                let installed = await apple.availability(from: spoken.source, to: spoken.target) == .installed
-                var live = settings.livePreferences(appleInstalled: installed)
+                var live = settings.livePreferences
                 live.source = spoken.source
                 guard let prepared = TextPreprocessor.prepare(text) else { return (text: "", engine: "-") }
                 let outcome = try await service.translate(prepared, preferences: live, dictionary: false)
@@ -313,10 +322,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-popup-state reading-slowly|screen-recording --snapshot <png>` shows that popup state.
+        // `--selftest-popup-state reading-slowly|screen-recording|live-download|live-unsupported|live-detect|live-vision
+        // [--dark] --snapshot <png>` shows that popup state (the live ones: plan 13's check before drawing).
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup-state"),
            CommandLine.arguments.indices.contains(index + 1), let screen = NSScreen.main {
-            let states: [String: PopupState] = ["reading-slowly": .readingSlowly, "screen-recording": .screenRecordingNeeded]
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            let states: [String: PopupState] = [
+                "reading-slowly": .readingSlowly, "screen-recording": .screenRecordingNeeded,
+                "live-download": .liveEngine(LiveEnginePrompt(source: .japanese, target: .vietnamese, canDownload: true)),
+                "live-unsupported": .liveEngine(LiveEnginePrompt(source: .khmer, target: .vietnamese, canDownload: false)),
+                "live-detect": .liveEngine(LiveEnginePrompt(source: nil, target: .vietnamese, canDownload: true)),
+                "live-vision": .settingsProblem(TextRecognitionError.unsupportedLanguage(.greek).localizedDescription),
+            ]
             if let state = states[CommandLine.arguments[index + 1]] {
                 popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
                 if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
@@ -889,6 +906,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Live translation of a screen area (plan 10)
 
     private var liveSession: LiveAreaSession?
+    /// The check before drawing a live area (plan 13); a new start cancels it.
+    private var liveCheck: Task<Void, Never>?
+    /// What a live start waits on while the engine prompt is shown.
+    private var pendingLiveStart: PendingLiveStart?
+    private struct PendingLiveStart {
+        var languages: [Locale.Language]?
+        var previousApp: NSRunningApplication?
+    }
 
     /// The menu bar item: stops a running live translation, or lets the user draw an area and starts one.
     private func toggleLiveTranslation() {
@@ -911,36 +936,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             languages = try TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)
         } catch {
-            popup.show(.message(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
+            // Fixed with "Translate from" in Settings, so the popup offers Open Settings (plan 13, decision 4).
+            popup.show(.settingsProblem(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
             return
         }
-        areaSelection.begin(hint: RegionSelectionOverlay.Hint.live, previousApp: returningApp) { [weak self] area, previousApp in
-            // The video's app gets the keyboard back at once: live translation never takes it.
-            FocusHandOff.giveBack(to: previousApp)
-            guard let self, let area else { return }
-            self.startLiveTranslation(in: area, languages: languages)
+        // Before drawing: can the live engine translate From → Into here? Only Apple can be
+        // missing something; live translation never moves to Google on its own (plan 13).
+        let live = settings.livePreferences
+        liveCheck?.cancel()
+        liveCheck = Task { [weak self, apple] in
+            let readiness = await LiveReadiness.check(live, apple: apple)
+            guard !Task.isCancelled, let self else { return }
+            switch readiness {
+            case .ready:
+                self.drawLiveArea(languages: languages, previousApp: returningApp, usesGoogle: false)
+            case .appleMissing(let source, let target, let canDownload):
+                self.log.info("Live translation: Apple can't translate \(String(describing: source)) → \(target) (download: \(canDownload))")
+                self.pendingLiveStart = PendingLiveStart(languages: languages, previousApp: returningApp)
+                let prompt = LiveEnginePrompt(source: source, target: target, canDownload: canDownload)
+                self.popup.show(.liveEngine(prompt), anchor: .pointer(NSEvent.mouseLocation))
+            }
         }
     }
 
-    private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?) {
+    /// The button clicked in live translation's engine prompt.
+    private func chooseLiveEngine(_ choice: LiveEnginePromptChoice) {
+        let pending = pendingLiveStart
+        pendingLiveStart = nil
+        let app = popup.close() ?? pending?.previousApp
+        guard let pending else { return }
+        switch choice {
+        case .cancel:
+            break
+        case .useGoogleThisTime:
+            drawLiveArea(languages: pending.languages, previousApp: app, usesGoogle: true)
+        case .getLanguages:
+            // The next start checks again (`LiveReadiness` re-checks what isn't installed).
+            NSWorkspace.shared.open(AppleTranslator.languagesSettingsURL)
+        }
+    }
+
+    private func drawLiveArea(languages: [Locale.Language]?, previousApp: NSRunningApplication?, usesGoogle: Bool) {
+        areaSelection.begin(hint: RegionSelectionOverlay.Hint.live, previousApp: previousApp) { [weak self] area, previousApp in
+            // The video's app gets the keyboard back at once: live translation never takes it.
+            FocusHandOff.giveBack(to: previousApp)
+            guard let self, let area else { return }
+            self.startLiveTranslation(in: area, languages: languages, usesGoogle: usesGoogle)
+        }
+    }
+
+    /// `usesGoogle`: the user chose "Use Google This Time" because Apple can't translate the pair;
+    /// for this run only. Otherwise the live engine from Settings, read for each line.
+    private func startLiveTranslation(in selected: CGRect, languages: [Locale.Language]?, usesGoogle: Bool) {
         let screen = (NSScreen.screens.first { $0.frame.intersects(selected) } ?? NSScreen.main)?.frame ?? selected
         let area = LiveAreaGeometry.atLeastMinimumSize(selected, within: screen)
-        // Whether Apple can translate From → Into here, checked once per run (cached after the
-        // first check). Without its languages, Apple gives way to the Translation engine.
-        let preferences = settings.preferences
-        let appleCheck = Task { [apple] in await apple.availability(from: preferences.source, to: preferences.target) }
+        let livePreferences = { @MainActor [settings] in
+            var live = settings.livePreferences
+            if usesGoogle { live.engine = .google }
+            return live
+        }
         let translator = LiveTranslator(
-            translate: { [service, settings] text in
+            translate: { [service] text in
                 guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                let live = await livePreferences()
                 return try await service.translate(prepared, preferences: live, dictionary: false).translation.text
             },
-            translateFlagged: { [service, settings] text in
+            translateFlagged: { [service] text in
                 guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                let live = settings.livePreferences(appleInstalled: await appleCheck.value == .installed)
+                let live = await livePreferences()
                 return try await service.translateFlagged(prepared, engine: live.engine, preferences: live).translation.text
             },
-            sendsOffMac: { [settings] in settings.livePreferences(appleInstalled: await appleCheck.value == .installed).engine == .google },
+            sendsOffMac: { await livePreferences().engine == .google },
             checksSensitiveText: { [settings] in settings.checksSensitiveText }
         )
         let session = LiveAreaSession(area: area, languages: languages, translator: translator,

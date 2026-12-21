@@ -30,7 +30,6 @@ struct SettingsView: View {
             : NSColor(srgbRed: 0.6, green: 0.45, blue: 0, alpha: 1)
     })
 
-    private static let translationLanguagesURL = URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!
     /// The developer's GitHub Sponsors page (Settings → Support TransPop).
     private static let sponsorURL = URL(string: "https://github.com/sponsors/huynguyen-swe")!
 
@@ -94,7 +93,7 @@ struct SettingsView: View {
                 }
                 if appleAvailability == .needsDownload {
                     Button("Open Translation Languages…") {
-                        NSWorkspace.shared.open(Self.translationLanguagesURL)
+                        NSWorkspace.shared.open(AppleTranslator.languagesSettingsURL)
                     }
                 }
                 Picker(selection: Binding(get: { preferences.dictionaryEngine }, set: settings.setDictionaryEngine)) {
@@ -107,7 +106,7 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: Binding(get: { preferences.fallbackEnabled }, set: settings.setFallbackEnabled)) {
                     Text("Use the other translation engine when one fails")
-                    Text("Translation only, e.g. when Google is rate-limited or you are offline. Fix grammar and Polish never switch engines.")
+                    Text("One-off translations only, e.g. when Google is rate-limited or you are offline. Live translation, Fix grammar and Polish never switch engines.")
                 }
                 GrammarEngineSettings(settings: settings)
             }
@@ -125,9 +124,9 @@ struct SettingsView: View {
                     }
                 } label: {
                     Text("Engine")
-                    let usesGoogle = settings.liveUsesGoogle(appleInstalled: appleAvailability == .installed)
-                    if settings.liveEngine == .apple, appleAvailability != .installed {
-                        Text("Apple can't translate \(preferences.source.displayName) → \(preferences.target.displayName) on this Mac yet, so the Translation engine is used.")
+                    let usesGoogle = settings.liveUsesGoogle
+                    if settings.livePreferences.engine == .apple, appleAvailability != .installed {
+                        Text("Apple can't translate \(preferences.source.displayName) → \(preferences.target.displayName) on this Mac yet. Live translation asks what to do when it starts.")
                     } else if !usesGoogle {
                         Text("Apple translates on this Mac; Google gets one request per subtitle line.")
                     }
