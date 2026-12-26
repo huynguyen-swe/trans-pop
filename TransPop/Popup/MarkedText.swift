@@ -4,6 +4,19 @@ import AppKit
 /// red, added words green on a light green background), the clean text, or the "nothing changed"
 /// message with a check mark.
 enum MarkedText {
+    /// Set on what is drawn but isn't part of the result: removed words, and the space put between
+    /// a removed word and its replacement.
+    static let notInResult = NSAttributedString.Key("TransPop.notInResult")
+
+    /// The plain text of a piece of a drawn result, without what isn't part of it.
+    static func resultText(_ text: NSAttributedString) -> String {
+        var result = ""
+        text.enumerateAttribute(notInResult, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if value == nil { result += (text.string as NSString).substring(with: range) }
+        }
+        return result
+    }
+
     static let removedColor = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 1, green: 0.54, blue: 0.5, alpha: 1)
@@ -35,12 +48,13 @@ enum MarkedText {
                 attributes[.foregroundColor] = removedColor
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
                 attributes[.strikethroughColor] = removedColor
+                attributes[notInResult] = true
                 result.append(NSAttributedString(string: text, attributes: attributes))
             case .added(let text):
                 // A replacement reads "old new": separate the two unless whitespace already does.
                 if case .removed(let removed)? = previous,
                    !(removed.last?.isWhitespace ?? true), !(text.first?.isWhitespace ?? true) {
-                    result.append(NSAttributedString(string: " ", attributes: base))
+                    result.append(NSAttributedString(string: " ", attributes: base.merging([notInResult: true]) { $1 }))
                 }
                 var attributes = base
                 attributes[.foregroundColor] = addedColor

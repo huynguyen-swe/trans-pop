@@ -267,11 +267,16 @@ final class PopupContentView: NSView {
         dictionaryButton.isHidden = true
         dictionaryScroll.isHidden = true
         clearFilledContent()
+        // The same text is laid out again when the highlight moves in the list (the pointer passing over
+        // it): its selection and scroll position stay.
+        let isShown = !scrollView.isHidden && !readTextMenu.isHidden && textView.string == text
         scrollView.isHidden = false
         textView.setAccessibilityLabel("Text read from the screen area")
 
-        textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor)))
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        if !isShown {
+            textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes(color: .labelColor)))
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+        }
         let textSize = measuredTextSize()
 
         let padding = Self.padding
@@ -290,7 +295,7 @@ final class PopupContentView: NSView {
         scrollView.scrollerStyle = .overlay
         scrollView.frame = NSRect(x: padding.left, y: menuHeight + Self.footerGap, width: ceil(textSize.width), height: textHeight)
         textView.frame = NSRect(x: 0, y: 0, width: ceil(textSize.width), height: ceil(textSize.height))
-        textView.scroll(.zero)
+        if !isShown { textView.scroll(.zero) }
         return CGSize(width: width, height: padding.top + textHeight + Self.footerGap + menuHeight)
     }
 
@@ -333,6 +338,38 @@ final class PopupContentView: NSView {
     var dictionarySelectedText: String? {
         dictionaryScroll.isHidden || dictionaryScroll.documentView !== dictionaryText ? nil : dictionaryText.selectedPlainText
     }
+
+    /// The text selected in the collapsed layout, without the words a rewrite removed; nil when
+    /// nothing is selected or that layout isn't shown.
+    var selectedText: String? {
+        let range = textView.selectedRange()
+        guard !scrollView.isHidden, range.length > 0, let storage = textView.textStorage,
+              NSMaxRange(range) <= storage.length else { return nil }
+        return MarkedText.resultText(storage.attributedSubstring(from: range))
+    }
+
+    /// How far the content on screen is scrolled down, to show it again as it was (Back).
+    var scrollOffset: CGFloat {
+        get { shownScrollView.contentView.bounds.origin.y }
+        set {
+            let clip = shownScrollView.contentView
+            clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: 0, y: newValue), size: clip.bounds.size)).origin)
+            shownScrollView.reflectScrolledClipView(clip)
+        }
+    }
+
+    private var shownScrollView: NSScrollView { scrollView.isHidden ? dictionaryScroll : scrollView }
+
+    #if DEBUG
+    /// Selects the first occurrence of `text` on screen, as a drag over it would (self-tests).
+    func debugSelect(_ text: String) -> Bool {
+        let view: NSTextView = scrollView.isHidden ? dictionaryText : textView
+        let range = (view.string as NSString).range(of: text)
+        guard range.location != NSNotFound else { return false }
+        view.setSelectedRange(range)
+        return true
+    }
+    #endif
 
     /// A SwiftUI view filling the popup, scrolling beyond `maxHeight`.
     private func applyHosted(_ view: AnyView, maxHeight: CGFloat) -> CGSize {
