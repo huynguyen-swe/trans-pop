@@ -3,9 +3,9 @@
 A small macOS menu bar app: select text in any app, press **⌥D**, and a popup next to the selection shows the translation.
 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision. To copy that text, fix or polish it, use **⌥E ⇧S** (Select text in screen area): the popup shows the text it read with Copy, Translate, Fix grammar and Polish.
-- **Live translation of a screen area**, made for video subtitles: draw an area once (menu → Live translate screen area…), and every new text in it is read and translated in a box over it, until you stop it.
+- **Live translation of a screen area**, made for video subtitles, automatic captions included: draw an area once (menu → Live translate screen area…), and every new text in it is read and translated in a box over it, until you stop it.
 - Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
-- Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails.
+- Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails (live translation never switches by itself).
 - **Sensitive text stays on your Mac.** Before anything goes to Google or your own LLM, TransPop checks the text on the Mac for API keys and tokens (39 services, from AWS and GitHub to Stripe and OpenAI), private keys, sign-in headers, database passwords, card numbers and passwords copied from a password manager. If it finds one, nothing is sent until you choose: translate on this Mac, hide it and send the rest (it's put back in the result), or send it anyway.
 - Translate from any of 33 languages (or detect the language) into any of them.
 - **⌥E** opens the action menu at the pointer: translate, translate into any other language, **Fix grammar**, **Polish** (rewrite to read naturally), Translate screen area, and Select text in screen area. Results can **Replace** the selection.
@@ -128,12 +128,12 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
 
 **Live translation** reads the area three times a second on the Mac and translates only when the text changes (the same text on two frames in a row), so the translation shows about 0.8 s after a subtitle appears. Subtitles that write themselves word by word, such as automatic captions, are translated as they are written: the box keeps four lines, finished sentences stay as they are, and only the last one can still change. It uses about a fifth of one core while it runs (MacBook Air M4) and almost nothing while the video is paused. Set **Translate from** to the video's language: very short lines like "Americano" can be taken for another language on Detect language. While it runs, the menu bar icon has a badge with bars on its left.
 
-**Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **TransPop ‹version› is available** with an **Update in Settings** chip, and Settings offers **Update Now** or **Skip This Version**. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
+**Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **TransPop ‹version› is available** with an **Update in Settings** chip, and Settings offers **Update Now** or **Skip This Version**. When a release is one you shouldn't miss, the menu bar icon also gets a small badge with an arrow. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, live translation, privacy, launch at login, updates, permissions">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, live translation, privacy, launch at login, updates, permissions, support">
 </p>
 </details>
 
@@ -160,7 +160,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 ### Engines and privacy
 
 - **Google** uses the unofficial endpoint of Google's own Translate browser extension (`translate-pa.googleapis.com`, with the key the extension ships with), which runs a newer model than the key-less endpoint, and falls back to the key-less `translate_a/single?client=gtx` endpoint when it fails. Both can rate-limit, change or stop working without notice, and the key is Google's, not TransPop's; personal use only. The selected text is sent to Google.
-- **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it.
+- **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it. TransPop never downloads languages by itself: you get them through macOS, which asks first.
 - Dictionary data (single words) always comes from Google.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
 - **Live translation** uses Apple on this Mac by default, so nothing is sent. When Apple can't translate From → Into on this Mac, it asks before it starts (get the languages, or use Google for that run) and never switches engines on its own. With Google, every new text in the area is sent while it runs (one request per subtitle, about three or four per sentence of automatic captions). Frames stay in memory and are released once read. With the sensitive text check on, keys, card numbers and the like are hidden before sending and put back in the translation, without asking.
@@ -175,16 +175,23 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 TransPop/
   App/          app delegate, menu bar item, Accessibility permission
   Capture/      screen-area overlay, capture, text recognition, Screen Recording permission
-  LiveArea/     live translation: capture stream, text change tracking, the area frame and translation box
+  LiveArea/     live translation: capture stream, text change tracking, rolling captions, the area frame and translation box
+  LiveCaptions/ captions for the sound the Mac plays: in development, not in the app's menu yet
   Trigger/      global hotkey and shortcut model
   TextGrab/     reading the selection, clipboard backup/restore, text cleanup
   Translate/    engines (Google/: the Google engine and its endpoints), direction rules, language detection, chunking, cache
+  Grammar/      Fix grammar: the task, its service, the spelling-only fallback
+  Polish/       Polish: the task and its service
+  Rewrite/      shared by both: Apple Intelligence and custom LLM models, prompts, answer checks, marked changes
   Popup/        popup panel, placement, dictionary view, speech
   Privacy/      sensitive text check, hiding and restoring, the warning's model
   Settings/     settings model, Settings window, language picker, shortcut recorder
   Update/       update check, download, signature check, install
 TransPopTests/  unit tests (Swift Testing)
-Config/         signing settings
+Config/         signing settings, Info.plist
+docs/images/    pictures in this README
+plans/          plans for features, with their status
+scripts/        release package, app icon, README pictures
 DESIGN.md       design document
 ```
 
@@ -194,7 +201,7 @@ DESIGN.md       design document
 xcodebuild -project TransPop.xcodeproj -scheme TransPop -derivedDataPath build/DerivedData test
 ```
 
-README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The grammar and polish images use the same script with `--compact --width 400 --text <sentence> --select <sentence>`, with popups from `--selftest-popup-grammar fix --replace` and `--selftest-popup-grammar polish --replace`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`. The `-dark.png` versions (used by the landing page in dark mode) come from the same commands with `--dark` added to both the snapshot and the compose script. `compose-readme-scene.swift --selection RRGGBB` swaps the system's selection blue for another color (the landing page uses `FFD84D`).
+README screenshots: `swift scripts/compose-readme-scene.swift <popup.png> docs/images/dictionary-scene.png`, with the popup snapshot from `--selftest-popup take --expanded --snapshot <popup.png>`. The grammar and polish images use the same script with `--compact --width 400 --text <sentence> --select <sentence>`, with popups from `--selftest-popup-grammar fix --replace` and `--selftest-popup-grammar polish --replace`. The screen-area image: `swift scripts/compose-ocr-scene.swift --area <area.png>`, read it with `--selftest-ocr <area.png>`, snapshot the popup with `--selftest-popup "<recognized text>" --snapshot <popup.png>`, then `swift scripts/compose-ocr-scene.swift <popup.png> docs/images/ocr-scene.png`. The `-dark.png` versions (used by the landing page in dark mode) come from the same commands with `--dark` added to both the snapshot and the compose script. `compose-readme-scene.swift --selection RRGGBB` swaps the system's selection blue for another color (the landing page uses `FFD84D`). The Settings image: `--selftest-settings --granted --update-state latest --snapshot docs/images/settings.png`.
 
 Debug builds also accept launch arguments for checks without selecting text, e.g. `--selftest-service "<text>"`, `--selftest-popup <word> --expanded --snapshot <png>`, `--selftest-settings --snapshot <png>`, `--selftest-ocr <image>` (read an image file and translate it), `--selftest-area x,y,w,h` (translate a screen area without dragging), `--selftest-live-start x,y,w,h` (start live translation on an area).
 

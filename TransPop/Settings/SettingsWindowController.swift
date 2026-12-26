@@ -58,10 +58,19 @@ final class SettingsWindowController {
     /// Writes the whole form to a PNG, also the part scrolled out of view (layout check without
     /// screen recording permission).
     func writeSnapshot(to url: URL) {
-        guard let content = window?.contentView else { return }
+        guard let window, let content = window.contentView else { return }
         let view = Self.firstScrollView(in: content)?.documentView ?? content
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
+        // The window draws the background, not the form: without it the picture is see-through, and
+        // its black text can't be read on a dark page.
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            window.backgroundColor.setFill()
+            NSRect(origin: .zero, size: rep.size).fill(using: .destinationOver)
+        }
+        NSGraphicsContext.restoreGraphicsState()
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
