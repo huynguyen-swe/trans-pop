@@ -22,14 +22,14 @@ It complements plan 10: plan 10 reads subtitles that are on the screen, this one
    - The same panel holds decision 1's sound choice, so starting is one panel and one confirm.
 4. **Display: the last few lines.** The sentence being spoken shows as it is recognized (it can still change), in gray; each sentence's translation appears when the sentence ends. "Translation only" or "Translation and original": **a Show setting of its own** (decided 2026-12-15), not plan 10's, so each feature keeps its own choice. Default "Translation only", like plan 10. Nothing is kept after it stops.
    - Decided 2026-12-25, together with plan 14 (its decision 4): the sentence being spoken shows in gray with "Translation only" too, on one line holding its newest words. (2026-12-26: for live translation the user now wants the original only with "Translation and original"; to be settled for captions before M1.)
-5. **Engine and settings: shared with live translation.** Captions use the live translation engine (Apple by default, giving way to the Translation engine without Apple's languages, as plan 10). Their settings sit in the same Settings section as live translation, so the user sees they share the engine. Each has its own Show setting (decision 4).
+5. **Engine and settings: shared with live translation.** Captions use the live translation engine (Apple by default). They never move to another engine by themselves: without Apple's languages the start asks what to do (plan 13, decisions 1 and 6). Their settings sit in the same Settings section as live translation, so the user sees they share the engine. Each has its own Show setting (decision 4).
 6. **Start and stop:**
    - A menu item right under "Live translate screen area…" (name to choose; "Live captions…" for now), and "Stop live captions" while it runs.
    - **Only one of the two runs at a time**: starting captions stops live translation of a screen area, and the other way around (or the other item is disabled while one runs; to choose in M1).
    - **While it runs, the menu bar icon has a badge with an ear** (SF Symbol `ear` exists on macOS 26/27; drawn in the same top-left notch as plan 10's Bars badge, chosen from snapshots).
    - The caption box has a stop button, like plan 10's area frame.
 7. **No microphone.** Only what the Mac plays. In a call the other people's voices are played, so they get captions; the user's own voice doesn't.
-8. **No download without asking** (decided 2026-12-17, after M0 downloaded the Vietnamese and Japanese models without asking). When the spoken language's model isn't on the Mac, the start panel says so with its size (about 340–520 MB, from M0) and downloads it only when the user agrees; nothing starts or downloads on its own. TransPop never calls `AssetInstallationRequest.downloadAndInstall()` without that answer. Models TransPop no longer needs are released (`AssetInventory.release(reservedLocale:)`), so macOS can remove them.
+8. **No download without asking** (decided 2026-12-17, after M0 downloaded the Vietnamese and Japanese models without asking). When the spoken language's model isn't on the Mac, the start panel says so ("a few hundred MB", see "Check before the start") and downloads it only when the user agrees; nothing starts or downloads on its own. TransPop never calls `AssetInstallationRequest.downloadAndInstall()` without that answer. Models TransPop no longer needs are released (`AssetInventory.release(reservedLocale:)`), so macOS can remove them.
 
 ## Speech recognition (checked 2026-12-15, M4, macOS 27)
 
@@ -53,6 +53,21 @@ Two on-device recognizers come with the Speech framework's `SpeechAnalyzer`:
 5. **Translate each sentence** with the live engine, through the same path as plan 10 (`LiveTranslator`: the sensitive text check with hide-and-send, the cache, single words without dictionary data). Only the newest matters if translations fall behind; sentences are translated in order.
 6. **Show** the last few lines in the box: older lines move up and fade out.
 7. **Silence:** nothing to do; the box keeps the last lines for a while, then empties (time from M0).
+
+## Check before the start
+
+Plan 13's milestone 2, moved here 2026-12-26 when that plan was closed. Live translation of a screen area has its check already (`LiveReadiness`, `LiveEnginePromptView`; `DESIGN.md` → "12. Live translation"). The start panel does the same for captions, before anything is captured:
+
+| Missing | Message (draft) | Actions |
+|---|---|---|
+| Speech model not downloaded | "Japanese speech recognition needs a download from Apple (a few hundred MB)." | **Download** (progress and a Cancel button in the panel, then the run starts) · Cancel |
+| Spoken language not supported | "Speech recognition isn't available for Khmer on this Mac." | Choose another language · Cancel |
+| Apple can't translate the pair here | As for live translation | **Get Languages…** (when Apple supports the pair) · **Use Google This Time** · Cancel |
+
+- **The size is "a few hundred MB"**, with no number to keep up to date: the API gives none, before or during the download, only a fraction.
+- **The download can be cancelled**, so a user who finds it too slow or too big can stop it. A cancelled download releases the language (`AssetInventory.release(reservedLocale:)`).
+- **To try first, with the user's agreement** (it needs a real download): whether cancelling the task or `Progress.cancel()` really stops it, and what is left on the Mac.
+- The checks cost under 0.1 s in all (plan 13, M0).
 
 ## Caption box
 
@@ -135,7 +150,7 @@ Test source: spoken files made with `say` (English, Vietnamese, Japanese; with p
 ## Milestones
 
 - **M0: measurements.** Done on the Mac 2026-12-16 with spoken test files (see "M0 results"); the checks with real apps listed there are left.
-- **M1: live captions.** Start panel, tap, recognition, translation, caption box (move, width, stop button), menu items, one-at-a-time with plan 10, the ear badge (chosen from snapshots), tests.
+- **M1: live captions.** Start panel with the check before the start, tap, recognition, translation, caption box (move, width, stop button), menu items, one-at-a-time with plan 10, the ear badge (chosen from snapshots), tests.
 - **M2: settings and docs.** Shared Settings section, DESIGN.md section, README (feature, privacy, limitations), CLAUDE.md self-test line.
 
 ## Left out

@@ -439,6 +439,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--selftest-read-text-flow") {
             Task { await runReadTextFlowSelfTest() }
         }
+        // `--selftest-menu [--every-item] [--dark] --snapshot <png>` opens the menu bar menu for a moment and
+        // saves it, then quits.
+        if CommandLine.arguments.contains("--selftest-menu"), let path = Self.argument(after: "--snapshot") {
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            Task { [statusMenu] in
+                statusMenu.writeSnapshot(to: URL(fileURLWithPath: path), everyItem: CommandLine.arguments.contains("--every-item"))
+                exit(0)
+            }
+        }
         // `--selftest-action-menu [--no-selection | --languages] [--dark] --snapshot <png>` shows the
         // action menu, or its "Translate to…" list.
         if CommandLine.arguments.contains("--selftest-action-menu"), let screen = NSScreen.main {

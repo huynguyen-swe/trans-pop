@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Testing
 @testable import TransPop
 
@@ -173,5 +174,33 @@ struct RecentLanguagesTests {
         #expect(recents.languages == [.english, .french, .japanese])
         recents.add(.korean)
         #expect(recents.languages == [.korean, .english, .french])
+    }
+}
+
+@MainActor
+struct MenuSymbolTests {
+    /// A name macOS doesn't have gives no icon, and that item's title would be out of line.
+    @Test func everyMenuItemsSymbolExists() {
+        for name in AppAction.allCases.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue) {
+            #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
+        }
+    }
+
+    /// One size and the same room on both sides of the shape, or the icons aren't on one line.
+    @Test func everyMenuIconIsCentered() throws {
+        let names = Set(AppAction.allCases.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue))
+        var sizes: Set<CGFloat> = []
+        for name in names {
+            let image = try #require(StatusMenuController.image(name))
+            sizes.insert(image.size.width)
+            #expect(image.isTemplate)
+            #expect(image.representations.count == 2) // 1x and 2x displays
+            for case let bitmap as NSBitmapImageRep in image.representations {
+                let shape = try #require(StatusMenuController.shapeColumns(of: bitmap))
+                let left = shape.lowerBound, right = bitmap.pixelsWide - 1 - shape.upperBound
+                #expect(abs(left - right) <= 1, "\(name): \(left) and \(right) pixels")
+            }
+        }
+        #expect(sizes.count == 1)
     }
 }
