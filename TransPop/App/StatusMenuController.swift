@@ -98,18 +98,54 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         var image: NSImage? { StatusMenuController.image(rawValue) }
     }
 
-    /// The symbol in the middle of a canvas as large for every item. AppKit centers each image in the
-    /// icon column and rounds its place, so symbols of different widths end up to 1 pt out of line
-    /// (the gear and the Quit icon below it, measured 2026-12-26).
+    private static var images: [String: NSImage] = [:]
+
+    /// The symbol with its drawn shape in the middle of a canvas as large for every item, so the icons
+    /// line up down the menu. Neither AppKit nor the symbols do that alone: AppKit centers each image
+    /// in the icon column and rounds its place, and a symbol's shape sits up to 0.5 pt off the middle
+    /// of its own image, each a little differently (measured 2026-12-26).
     static func image(_ name: String) -> NSImage? {
+        if let image = images[name] { return image }
         guard let symbol = symbol(name) else { return nil }
-        let image = NSImage(size: canvasSize, flipped: false) { bounds in
-            symbol.draw(in: NSRect(x: bounds.midX - symbol.size.width / 2, y: bounds.midY - symbol.size.height / 2,
-                                   width: symbol.size.width, height: symbol.size.height))
-            return true
+        let image = NSImage(size: canvasSize)
+        // One drawing for each kind of display, since the shape falls on other pixels at 1x and 2x.
+        for scale in [1, 2] {
+            if let drawing = centered(symbol, scale: scale) { image.addRepresentation(drawing) }
         }
         image.isTemplate = true
+        images[name] = image
         return image
+    }
+
+    /// Draws the symbol, finds its shape's left and right edge, and draws it again moved by whole
+    /// pixels (it stays sharp) to have the same room on both sides, or one pixel more on one.
+    private static func centered(_ symbol: NSImage, scale: Int) -> NSBitmapImageRep? {
+        func drawing(movedBy pixels: Int) -> NSBitmapImageRep? {
+            guard let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(canvasSize.width) * scale, pixelsHigh: Int(canvasSize.height) * scale,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+            bitmap.size = canvasSize
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            let origin = NSPoint(x: ((canvasSize.width - symbol.size.width) / 2).rounded(.down) + CGFloat(pixels) / CGFloat(scale),
+                                 y: (canvasSize.height - symbol.size.height) / 2)
+            symbol.draw(in: NSRect(origin: origin, size: symbol.size))
+            return bitmap
+        }
+        guard let first = drawing(movedBy: 0), let shape = shapeColumns(of: first) else { return nil }
+        let left = shape.lowerBound, right = first.pixelsWide - 1 - shape.upperBound
+        return drawing(movedBy: Int((Double(right - left) / 2).rounded(.down)))
+    }
+
+    /// The columns of pixels the drawing takes, without the faint edge of its smoothing.
+    static func shapeColumns(of bitmap: NSBitmapImageRep) -> ClosedRange<Int>? {
+        let columns = (0..<bitmap.pixelsWide).filter { x in
+            (0..<bitmap.pixelsHigh).contains { y in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.2 }
+        }
+        guard let first = columns.first, let last = columns.last else { return nil }
+        return first...last
     }
 
     /// The menu font's size at the small scale: what AppKit makes of a symbol in a menu.

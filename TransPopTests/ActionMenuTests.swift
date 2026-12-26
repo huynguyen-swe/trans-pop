@@ -186,10 +186,21 @@ struct MenuSymbolTests {
         }
     }
 
-    /// One size, or AppKit's rounding puts them out of line.
-    @Test func everyMenuIconHasTheSameSize() {
-        let icons = AppAction.allCases.filter { $0 != .copyText && $0 != .translateTo }.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue)
-        #expect(Set(icons.compactMap { StatusMenuController.image($0)?.size.width }).count == 1)
-        #expect(icons.allSatisfy { StatusMenuController.image($0)?.isTemplate == true })
+    /// One size and the same room on both sides of the shape, or the icons aren't on one line.
+    @Test func everyMenuIconIsCentered() throws {
+        let names = Set(AppAction.allCases.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue))
+        var sizes: Set<CGFloat> = []
+        for name in names {
+            let image = try #require(StatusMenuController.image(name))
+            sizes.insert(image.size.width)
+            #expect(image.isTemplate)
+            #expect(image.representations.count == 2) // 1x and 2x displays
+            for case let bitmap as NSBitmapImageRep in image.representations {
+                let shape = try #require(StatusMenuController.shapeColumns(of: bitmap))
+                let left = shape.lowerBound, right = bitmap.pixelsWide - 1 - shape.upperBound
+                #expect(abs(left - right) <= 1, "\(name): \(left) and \(right) pixels")
+            }
+        }
+        #expect(sizes.count == 1)
     }
 }
