@@ -236,6 +236,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      service: service, preferences: settings.preferences)
             }
         }
+        // `--selftest-live-box <state> [--width N] [--frame] --snapshot <png>` draws the live translation box (plan 14).
+        if let state = Self.argument(after: "--selftest-live-box"), let path = Self.argument(after: "--snapshot") {
+            LiveBoxSelfTest.run(state: state, width: Self.argument(after: "--width").flatMap(Double.init).map { CGFloat($0) } ?? 620,
+                                snapshot: path)
+        }
+        // `--selftest-live-video <file> [options]` replays a recording of subtitles offline (plan 14).
+        if let path = Self.argument(after: "--selftest-live-video") {
+            LiveVideoSelfTest.run(file: URL(fileURLWithPath: path), service: service, preferences: settings.livePreferences)
+        }
         // `--selftest-speech-assets [--release]` lists (and lets go of) the speech models TransPop holds.
         if CommandLine.arguments.contains("--selftest-speech-assets") {
             LiveCaptionsSelfTest.assets()
@@ -995,23 +1004,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if usesGoogle { live.engine = .google }
             return live
         }
-        let translator = LiveTranslator(
-            translate: { [service] text in
-                guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                let live = await livePreferences()
-                return try await service.translate(prepared, preferences: live, dictionary: false).translation.text
-            },
-            translateFlagged: { [service] text in
-                guard let prepared = TextPreprocessor.prepare(text) else { return "" }
-                let live = await livePreferences()
-                return try await service.translateFlagged(prepared, engine: live.engine, preferences: live).translation.text
-            },
-            sendsOffMac: { await livePreferences().engine == .google },
-            checksSensitiveText: { [settings] in settings.checksSensitiveText }
-        )
+        let translator = LiveTranslator(service: service, preferences: livePreferences,
+                                        checksSensitiveText: { [settings] in settings.checksSensitiveText })
         let session = LiveAreaSession(area: area, languages: languages, translator: translator,
                                       display: { [settings] in settings.liveDisplay },
-                                      darkensArea: { [settings] in settings.liveDarkensArea })
+                                      fillOpacity: { [settings] in settings.liveFillOpacity })
         session.onEnd = { [weak self, weak session] error in
             guard let self, self.liveSession === session else { return }
             self.liveSession = nil

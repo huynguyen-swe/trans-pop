@@ -105,6 +105,9 @@ struct TranslationPreferencesTests {
         #expect(first.liveEngine == .apple)
         #expect(first.liveDisplay == .translationOnly)
         #expect(first.liveDarkensArea)
+        #expect(first.liveFillOpacity == 1)
+        first.liveFillTransparency = 0.25
+        #expect(first.liveFillOpacity == 0.75)
         first.liveEngine = .google
         first.liveDisplay = .translationAndOriginal
         first.liveDarkensArea = false
@@ -113,6 +116,25 @@ struct TranslationPreferencesTests {
         #expect(second.liveEngine == .google)
         #expect(second.liveDisplay == .translationAndOriginal)
         #expect(!second.liveDarkensArea)
+        #expect(second.liveFillTransparency == 0.25)
+        #expect(second.liveFillOpacity == nil)
+    }
+
+    /// A running live translation follows the opacity this way.
+    @Test func theFillOpacityCanBeFollowed() async {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!)
+        var values = Observations({ settings.liveFillOpacity }).makeAsyncIterator()
+        #expect(await values.next() == 1)
+        settings.liveFillTransparency = 0.5
+        #expect(await values.next() == 0.5)
+        settings.liveDarkensArea = false
+        #expect(await values.next() == .some(nil))
+    }
+
+    @Test func aStoredTransparencyOutOfRangeIsBroughtIn() {
+        let defaults = UserDefaults(suiteName: "TransPopTests-\(UUID().uuidString)")!
+        defaults.set(3.0, forKey: "live.fillTransparency")
+        #expect(AppSettings(defaults: defaults).liveFillTransparency == 0.9)
     }
 
     @Test func liveTranslationUsesItsOwnEngineAlone() {

@@ -78,6 +78,15 @@ final class AppSettings {
     var liveDarkensArea: Bool {
         didSet { defaults.set(liveDarkensArea, forKey: Key.liveDarkensArea) }
     }
+    /// How much of the video shows through the darkened area: 0 is solid black (the default).
+    var liveFillTransparency: Double {
+        didSet { defaults.set(liveFillTransparency, forKey: Key.liveFillTransparency) }
+    }
+    /// It ends at 90 %: all the way would look the same as not darkening the area at all.
+    static let liveFillTransparencyRange = 0...0.9
+
+    /// How opaque the dark fill is, nil when the area isn't darkened.
+    var liveFillOpacity: Double? { liveDarkensArea ? 1 - liveFillTransparency : nil }
 
     /// The settings live translation (and captions) translate with: the languages as for ⌥D, and
     /// the live engine. Live features never switch engines on their own (plan 13, decision 6): the
@@ -131,6 +140,7 @@ final class AppSettings {
         static let liveEngine = "live.engine"
         static let liveDisplay = "live.display"
         static let liveDarkensArea = "live.darkensArea"
+        static let liveFillTransparency = "live.fillTransparency"
     }
 
     init(defaults: UserDefaults = .standard, keychain: KeychainStore = .customLLMKey) {
@@ -143,6 +153,8 @@ final class AppSettings {
         liveEngine = defaults.string(forKey: Key.liveEngine).flatMap(LiveEngineChoice.init(rawValue:)) ?? .apple
         liveDisplay = defaults.string(forKey: Key.liveDisplay).flatMap(LiveDisplay.init(rawValue:)) ?? .translationOnly
         liveDarkensArea = defaults.object(forKey: Key.liveDarkensArea) as? Bool ?? true
+        let transparency = Self.liveFillTransparencyRange
+        liveFillTransparency = min(max(defaults.double(forKey: Key.liveFillTransparency), transparency.lowerBound), transparency.upperBound)
         var preferences = TranslationPreferences()
         if let source = defaults.string(forKey: Key.source) { preferences.source = SourceLanguage(storageValue: source) }
         if let target = defaults.string(forKey: Key.target).flatMap(Language.init(code:)) { preferences.target = target }

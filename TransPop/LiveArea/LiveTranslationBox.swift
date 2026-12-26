@@ -40,22 +40,33 @@ final class LiveTranslationBox {
         set { view.onPointerMoved = newValue }
     }
 
-    /// Shows `text` at `fontSize` (clamped to the limits), below the frame window when they overlap.
-    /// - Parameters:
-    ///   - original: Shown above the text, in gray ("Translation and original").
-    ///   - secondary: Status or error text, in gray.
-    func show(_ text: String, original: String? = nil, fontSize: CGFloat, secondary: Bool = false, below frameWindow: Int) {
-        view.text = text
-        view.original = original
+    /// Called with where the box is on screen when that may have changed, nil once it is hidden.
+    var onFrameChanged: ((CGRect?) -> Void)?
+
+    /// Shows `content` at `fontSize` (clamped to the limits), below the frame window when they overlap.
+    func show(_ content: LiveBoxContent, fontSize: CGFloat, below frameWindow: Int) {
+        view.content = content
         view.fontSize = min(max(fontSize, Self.minimumFontSize), Self.maximumFontSize)
-        view.isSecondary = secondary
         layout()
         if !panel.isVisible { panel.orderFrontRegardless() }
         panel.order(.below, relativeTo: frameWindow)
+        reportFrame()
     }
 
     func hide() {
+        view.content = LiveBoxContent()
         panel.orderOut(nil)
+        onFrameChanged?(nil)
+    }
+
+    /// The box without its window's transparent margin, in screen coordinates.
+    private(set) var frameOnScreen: CGRect {
+        get { panel.frame.insetBy(dx: LiveAreaGeometry.boxMargin, dy: LiveAreaGeometry.boxMargin) }
+        set { panel.setFrame(newValue.insetBy(dx: -LiveAreaGeometry.boxMargin, dy: -LiveAreaGeometry.boxMargin), display: true) }
+    }
+
+    private func reportFrame() {
+        onFrameChanged?(frameOnScreen)
     }
 
     /// Puts the box right below `window` again (above the dark fill, which may have been ordered there).
@@ -69,23 +80,58 @@ final class LiveTranslationBox {
         panel.close()
     }
 
+    /// The text's lines when it is wrapped to `width` (none for an empty text).
+    static func lines(of text: NSAttributedString, width: CGFloat) -> [NSAttributedString] {
+        let typesetter = CTTypesetterCreateWithAttributedString(text)
+        var lines: [NSAttributedString] = [], start = 0
+        while start < text.length {
+            let count = max(1, CTTypesetterSuggestLineBreak(typesetter, start, max(1, width)))
+            let range = NSRange(location: start, length: count)
+            // A space at the end of a line isn't drawn, and could make it wrap again.
+            let trimmed = (text.string as NSString).substring(with: range).reversed().prefix { $0.isWhitespace }.count
+            lines.append(text.attributedSubstring(from: NSRange(location: start, length: count - trimmed)))
+            start += count
+        }
+        return lines
+    }
+
+    #if DEBUG
+    /// The lines of rolling text in view after laying `content` out, without showing the box.
+    func visibleLines(of content: LiveBoxContent, fontSize: CGFloat) -> [String] {
+        view.content = content
+        view.fontSize = fontSize
+        layout()
+        return view.rollingLines.map(\.string)
+    }
+
+    /// The box as an image, without showing it (for `--selftest-live-box`).
+    func snapshot(of content: LiveBoxContent, fontSize: CGFloat) -> NSBitmapImageRep? {
+        view.content = content
+        view.fontSize = fontSize
+        layout()
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image
+    }
+    #endif
+
     fileprivate func layout() {
         let screen = (NSScreen.screens.first { $0.frame.contains(anchor) } ?? NSScreen.main)?.frame ?? .infinite
-        let height = view.textHeight(forWidth: width - Self.padding.width * 2) + Self.padding.height * 2
-        let box = LiveAreaGeometry.boxFrame(anchor: anchor, width: width, height: height.rounded(.up), screen: screen)
-        let margin = LiveAreaGeometry.boxMargin
-        panel.setFrame(box.insetBy(dx: -margin, dy: -margin), display: true)
+        let height = view.layOut(forWidth: width - Self.padding.width * 2) + Self.padding.height * 2
+        frameOnScreen = LiveAreaGeometry.boxFrame(anchor: anchor, width: width, height: height.rounded(.up), screen: screen)
     }
 
     fileprivate func move(to newAnchor: CGPoint) {
         anchor = newAnchor
         layout()
+        reportFrame()
     }
 
     fileprivate func resize(anchor newAnchor: CGPoint, width newWidth: CGFloat) {
         anchor = newAnchor
         width = newWidth
         layout()
+        reportFrame()
     }
 
     fileprivate var placement: (anchor: CGPoint, width: CGFloat) { (anchor, width) }
@@ -97,11 +143,14 @@ final class LiveTranslationBox {
 private final class BoxView: NSView {
     weak var box: LiveTranslationBox?
     var onPointerMoved: ((CGPoint) -> Void)?
-    var text = "" { didSet { needsDisplay = true } }
-    var original: String? { didSet { needsDisplay = true } }
+    var content = LiveBoxContent() {
+        didSet {
+            if !content.isRolling { scroll = LiveBoxScroll() }
+            needsDisplay = true
+        }
+    }
+    private var scroll = LiveBoxScroll()
     var fontSize = LiveTranslationBox.minimumFontSize { didSet { needsDisplay = true } }
-    /// Status text (such as "Preparing text recognition…") in gray instead of white.
-    var isSecondary = false { didSet { needsDisplay = true } }
 
     private var drag: (zone: LiveAreaGeometry.BoxZone, start: CGPoint, anchor: CGPoint, width: CGFloat)?
     /// The part under the pointer while hovering, and where the pointer is (screen coordinates).
@@ -125,8 +174,10 @@ private final class BoxView: NSView {
 
     private func attributes(weight: NSFont.Weight = .medium, color: NSColor = .white) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
+        // Rolling text grows at its end: centered, every new word would move the whole line.
+        paragraph.alignment = content.isRolling ? .left : .center
+        // Rolling text is wrapped by `LiveTranslationBox.lines` already.
+        paragraph.lineBreakMode = content.isRolling ? .byClipping : .byWordWrapping
         return [
             .font: NSFont.systemFont(ofSize: fontSize, weight: weight),
             .foregroundColor: color,
@@ -134,25 +185,56 @@ private final class BoxView: NSView {
         ]
     }
 
-    /// The original (if shown) in gray, then the translation, or a status in gray.
-    private var content: NSAttributedString {
-        let content = NSMutableAttributedString()
-        if let original {
-            content.append(NSAttributedString(string: original + "\n", attributes: attributes(weight: .regular, color: Self.gray)))
-        }
-        content.append(NSAttributedString(string: text, attributes: attributes(color: isSecondary ? Self.gray : .white)))
-        return content
+    private func originalText(_ entry: LiveBoxContent.Entry) -> NSAttributedString {
+        NSAttributedString(string: entry.original ?? "", attributes: attributes(weight: .regular, color: Self.gray))
     }
 
-    func textHeight(forWidth width: CGFloat) -> CGFloat {
-        content
-            .boundingRect(with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
-                          options: [.usesLineFragmentOrigin, .usesFontLeading])
+    private func translatedText(_ entry: LiveBoxContent.Entry) -> NSAttributedString {
+        NSAttributedString(string: entry.text, attributes: attributes(color: entry.isSecondary ? Self.gray : .white))
+    }
+
+    /// An ordinary subtitle: the original (if shown) in gray, then the translation, or a status in gray.
+    private var text: NSAttributedString {
+        let text = NSMutableAttributedString()
+        guard let entry = content.entries.first else { return text }
+        if entry.original != nil {
+            text.append(originalText(entry))
+            text.append(NSAttributedString(string: "\n", attributes: attributes(weight: .regular)))
+        }
+        text.append(translatedText(entry))
+        return text
+    }
+
+    private static let drawingOptions: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+
+    /// The lines of rolling text in view, set by `layOut`.
+    private(set) var rollingLines: [NSAttributedString] = []
+
+    private var lineHeight: CGFloat {
+        NSAttributedString(string: " ", attributes: attributes())
+            .boundingRect(with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude), options: Self.drawingOptions)
             .height
     }
 
+    /// Lays the content out for that width and returns its height.
+    func layOut(forWidth width: CGFloat) -> CGFloat {
+        guard content.isRolling else {
+            return text.boundingRect(with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude), options: Self.drawingOptions).height
+        }
+        var lines: [(position: LiveBoxScroll.Line, text: NSAttributedString)] = []
+        for entry in content.entries {
+            let wrapped = LiveTranslationBox.lines(of: originalText(entry), width: width)
+                + LiveTranslationBox.lines(of: translatedText(entry), width: width)
+            lines += wrapped.enumerated().map { (.init(entry: entry.id, number: $0.offset), $0.element) }
+        }
+        let hasOriginals = content.entries.contains { $0.original != nil }
+        let view = scroll.view(of: lines.map(\.position), limit: LiveBoxContent.lineLimit * (hasOriginals ? 2 : 1))
+        rollingLines = lines[view].map(\.text)
+        return CGFloat(scroll.height) * lineHeight
+    }
+
     var longestWordWidth: CGFloat {
-        ((original ?? "") + " " + text).split(whereSeparator: \.isWhitespace)
+        content.entries.flatMap { [$0.original ?? "", $0.text] }.joined(separator: " ").split(whereSeparator: \.isWhitespace)
             .map { NSAttributedString(string: String($0), attributes: attributes()).size().width }
             .max()?.rounded(.up) ?? 0
     }
@@ -169,9 +251,16 @@ private final class BoxView: NSView {
         NSRect(x: box.maxX, y: box.minY, width: half, height: box.height).fill()
         LiveTranslationBox.background.setFill()
         NSBezierPath(roundedRect: box, xRadius: LiveTranslationBox.cornerRadius, yRadius: LiveTranslationBox.cornerRadius).fill()
-        let padding = LiveTranslationBox.padding
-        content
-            .draw(with: box.insetBy(dx: padding.width, dy: padding.height), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let inside = box.insetBy(dx: LiveTranslationBox.padding.width, dy: LiveTranslationBox.padding.height)
+        guard content.isRolling else {
+            text.draw(with: inside, options: Self.drawingOptions)
+            return drawHoverHint()
+        }
+        let height = lineHeight
+        for (index, line) in rollingLines.enumerated() {
+            line.draw(with: CGRect(x: inside.minX, y: inside.minY + CGFloat(index) * height, width: inside.width, height: height),
+                      options: Self.drawingOptions)
+        }
         drawHoverHint()
     }
 

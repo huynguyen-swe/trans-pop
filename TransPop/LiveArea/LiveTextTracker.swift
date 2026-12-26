@@ -1,6 +1,7 @@
 import Foundation
 
-/// Decides when the text read in a live area has really changed (plan 10).
+/// Decides when the text read in a live area has really changed (plan 10). Since plan 14 the app uses
+/// `RollingText`, which does the same for ordinary subtitles; this is what its tests compare it with.
 ///
 /// In a video every frame differs, so a changed image is no signal. Instead each frame's text is
 /// compared with the text on screen: a new text, or no text, has to read the same on two frames

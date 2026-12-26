@@ -21,7 +21,7 @@ It complements plan 10: plan 10 reads subtitles that are on the screen, this one
    - Captions start only after the user confirms.
    - The same panel holds decision 1's sound choice, so starting is one panel and one confirm.
 4. **Display: the last few lines.** The sentence being spoken shows as it is recognized (it can still change), in gray; each sentence's translation appears when the sentence ends. "Translation only" or "Translation and original": **a Show setting of its own** (decided 2026-12-15), not plan 10's, so each feature keeps its own choice. Default "Translation only", like plan 10. Nothing is kept after it stops.
-   - Open for M1: with "Translation only", whether the sentence being spoken still shows in gray until its translation arrives (feedback that something is heard) or nothing shows until then.
+   - Decided 2026-12-25, together with plan 14 (its decision 4): the sentence being spoken shows in gray with "Translation only" too, on one line holding its newest words. (2026-12-26: for live translation the user now wants the original only with "Translation and original"; to be settled for captions before M1.)
 5. **Engine and settings: shared with live translation.** Captions use the live translation engine (Apple by default, giving way to the Translation engine without Apple's languages, as plan 10). Their settings sit in the same Settings section as live translation, so the user sees they share the engine. Each has its own Show setting (decision 4).
 6. **Start and stop:**
    - A menu item right under "Live translate screen area…" (name to choose; "Live captions…" for now), and "Stop live captions" while it runs.
