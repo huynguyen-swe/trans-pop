@@ -7,8 +7,12 @@ import AppKit
 /// While the pointer is over the area or its frame, the fill clears and lets clicks through
 /// (`reveal`), so the user can line the area up and use the video's controls.
 final class LiveAreaFill {
-    private let panel: LiveOverlayPanel
+    /// Not private for the tests.
+    let panel: LiveOverlayPanel
     private let view = FillView()
+    private var isRevealed = false
+    /// How dark it is while the pointer is elsewhere (Settings → Transparency).
+    var opacity: Double { didSet { panel.alphaValue = isRevealed ? 0 : opacity } }
 
     /// Called with the pointer's screen position when it moves over the fill (only while it's dark:
     /// a cleared fill passes the mouse through).
@@ -17,10 +21,12 @@ final class LiveAreaFill {
         set { view.onPointerMoved = newValue }
     }
 
-    init(area: CGRect) {
+    init(area: CGRect, opacity: Double) {
+        self.opacity = opacity
         panel = LiveOverlayPanel(contentRect: area)
         panel.contentView = view
-        // The whole fill takes the mouse while dark (it is opaque anyway), so hovering it is noticed.
+        panel.alphaValue = opacity
+        // The whole fill takes the mouse while dark, so hovering it is noticed.
         panel.ignoresMouseEvents = false
     }
 
@@ -35,7 +41,8 @@ final class LiveAreaFill {
 
     /// Clears the fill and passes the mouse through (`true`), or darkens it again.
     func reveal(_ revealed: Bool) {
-        panel.alphaValue = revealed ? 0 : 1
+        isRevealed = revealed
+        panel.alphaValue = revealed ? 0 : opacity
         panel.ignoresMouseEvents = revealed
     }
 

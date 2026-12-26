@@ -32,6 +32,12 @@ final class LiveAreaFrame {
         get { view.onPointerMoved }
         set { view.onPointerMoved = newValue }
     }
+    /// The translation box on screen, nil while it is hidden. The outline isn't drawn over it, so no
+    /// line crosses the translation; it still takes the mouse there (`FrameView.coveredRect`).
+    var coveredRect: CGRect? {
+        get { view.coveredRect }
+        set { view.coveredRect = newValue }
+    }
     /// Called with the area during a move or resize, as it changes.
     var onAreaMoving: ((CGRect) -> Void)?
 
@@ -57,6 +63,16 @@ final class LiveAreaFrame {
         panel.orderOut(nil)
         panel.close()
     }
+
+    #if DEBUG
+    /// The frame as an image, without showing it, and where it goes on screen (for
+    /// `--selftest-live-box --frame` and the tests).
+    func snapshot() -> (image: NSBitmapImageRep, rect: CGRect)? {
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return (image, LiveAreaGeometry.frameWindowRect(for: area))
+    }
+    #endif
 
     private func updateWindowFrame() {
         panel.setFrame(LiveAreaGeometry.frameWindowRect(for: view.area), display: true)
@@ -86,6 +102,10 @@ final class LiveOverlayPanel: NSPanel {
 
 private final class FrameView: NSView {
     private(set) var area: CGRect
+    /// Where the translation box is, in screen coordinates. The frame's window stays above the box's:
+    /// below it, a box as large as the area would keep the area from being moved or resized. So the
+    /// outline leaves this part out instead, except while the pointer is on it or drags it.
+    var coveredRect: CGRect? { didSet { if coveredRect != oldValue { needsDisplay = true } } }
     var onAreaChanged: ((CGRect) -> Void)?
     var onStop: (() -> Void)?
     var onLayoutChange: (() -> Void)?
@@ -142,6 +162,15 @@ private final class FrameView: NSView {
         Self.grabColor.setFill()
         band.fill()
 
+        NSGraphicsContext.saveGraphicsState()
+        if let coveredRect, !isInUse {
+            let box = NSBezierPath(rect: bounds)
+            box.append(NSBezierPath(roundedRect: toLocal(coveredRect), xRadius: LiveTranslationBox.cornerRadius,
+                                    yRadius: LiveTranslationBox.cornerRadius))
+            box.windingRule = .evenOdd
+            box.addClip()
+        }
+
         // The outline: a dark line, and a light hairline next to the area so it shows on black bars
         // too. Over an edge it turns white: a drag there moves the area.
         let outline = LiveAreaGeometry.outlineWidth, hairline: CGFloat = 0.5
@@ -164,8 +193,19 @@ private final class FrameView: NSView {
             NSRect(x: dx > 0 ? x : x - outline, y: dy > 0 ? y : y - mark, width: outline, height: mark).fill()
         }
 
+        NSGraphicsContext.restoreGraphicsState()
+
         drawStopButton(in: toLocal(LiveAreaGeometry.stopButtonRect(for: area)))
         drawHoverHint()
+    }
+
+    /// Whether the pointer is on the outline or drags it.
+    private var isInUse: Bool {
+        if drag != nil { return true }
+        switch hover?.zone {
+        case .edge, .corner: return true
+        case .stopButton, .some(.none), nil: return false
+        }
     }
 
     /// The move or resize sign on the corner, or on the edge under the pointer.
@@ -275,6 +315,7 @@ private final class FrameView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard let drag else { return }
         self.drag = nil
+        needsDisplay = true
         NSCursor.arrow.set()
         LiveDragFocus.end(focus)
         focus = nil

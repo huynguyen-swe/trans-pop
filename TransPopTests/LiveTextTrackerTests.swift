@@ -86,28 +86,28 @@ struct LiveTextTrackerTests {
 }
 
 @MainActor
-struct LiveAreaSessionTests {
+struct LiveTextFollowerPartsTests {
     @Test func theTextSizeIsTheTypicalLineHeightInPoints() {
         let lines = [TextRecognizer.Line(text: "a", height: 0.5), TextRecognizer.Line(text: "b", height: 0.25),
                      TextRecognizer.Line(text: "c", height: 0.75)]
-        #expect(LiveAreaSession.fontSize(for: lines, areaHeight: 100) == 50)
-        #expect(LiveAreaSession.fontSize(for: [], areaHeight: 100) == 0)
+        #expect(LiveTextFollower.fontSize(for: lines, areaHeight: 100) == 50)
+        #expect(LiveTextFollower.fontSize(for: [], areaHeight: 100) == 0)
     }
 
     // A test card number: 16 digits that pass the Luhn check.
     static let card = "4111 1111 1111 1111"
 
     @Test func ordinaryTextGoesAsItIs() {
-        #expect(LiveAreaSession.outgoing(for: "Where were you?", checksSensitiveText: true, sendsOffMac: true) == .plain("Where were you?"))
+        #expect(LiveTextFollower.outgoing(for: "Where were you?", checksSensitiveText: true, sendsOffMac: true) == .plain("Where were you?"))
     }
 
     @Test func withTheCheckOffEverythingGoesAsItIs() {
         let text = "My card is \(Self.card) okay"
-        #expect(LiveAreaSession.outgoing(for: text, checksSensitiveText: false, sendsOffMac: true) == .plain(text))
+        #expect(LiveTextFollower.outgoing(for: text, checksSensitiveText: false, sendsOffMac: true) == .plain(text))
     }
 
     @Test func flaggedTextForGoogleIsHiddenAndSent() {
-        let outgoing = LiveAreaSession.outgoing(for: "My card is \(Self.card) okay", checksSensitiveText: true, sendsOffMac: true)
+        let outgoing = LiveTextFollower.outgoing(for: "My card is \(Self.card) okay", checksSensitiveText: true, sendsOffMac: true)
         guard case .hidden(let masked) = outgoing else {
             Issue.record("expected hidden, got \(outgoing)")
             return
@@ -118,11 +118,11 @@ struct LiveAreaSessionTests {
 
     @Test func flaggedTextForAnEngineOnTheMacNeedsNoHiding() {
         let text = "My card is \(Self.card) okay"
-        #expect(LiveAreaSession.outgoing(for: text, checksSensitiveText: true, sendsOffMac: false) == .flaggedOnMac(text))
+        #expect(LiveTextFollower.outgoing(for: text, checksSensitiveText: true, sendsOffMac: false) == .flaggedOnMac(text))
     }
 
     @Test func onlySensitiveTextSendsNothing() {
-        #expect(LiveAreaSession.outgoing(for: Self.card, checksSensitiveText: true, sendsOffMac: true) == .nothing)
+        #expect(LiveTextFollower.outgoing(for: Self.card, checksSensitiveText: true, sendsOffMac: true) == .nothing)
     }
 }
 

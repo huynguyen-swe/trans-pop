@@ -128,10 +128,10 @@ struct SettingsView: View {
                     if settings.livePreferences.engine == .apple, appleAvailability != .installed {
                         Text("Apple can't translate \(preferences.source.displayName) → \(preferences.target.displayName) on this Mac yet. Live translation asks what to do when it starts.")
                     } else if !usesGoogle {
-                        Text("Apple translates on this Mac; Google gets one request per subtitle line.")
+                        Text("Apple translates on this Mac; Google gets one request per subtitle line, and several per sentence of automatic captions.")
                     }
                     if usesGoogle {
-                        Text("\(Image(systemName: "exclamationmark.triangle.fill")) Live translation asks Google for every new subtitle line, so Google may limit TransPop for a while during a long video. Apple has no limit.")
+                        Text("\(Image(systemName: "exclamationmark.triangle.fill")) Live translation asks Google for every new subtitle line, and several times per sentence of automatic captions, so Google may limit TransPop for a while during a long video. Apple has no limit.")
                             .foregroundStyle(Self.warningColor)
                     }
                 }
@@ -147,6 +147,24 @@ struct SettingsView: View {
                     Text("Darken the area")
                     Text("Hides the video under the area. It clears while the pointer is over the area, so you can adjust it and use the video's controls.")
                 }
+                LabeledContent {
+                    HStack {
+                        // Whole steps of 5 %, without the marks a stepped slider draws.
+                        Slider(value: Binding(get: { settings.liveFillTransparency },
+                                              set: { settings.liveFillTransparency = ($0 * 20).rounded() / 20 }),
+                               in: AppSettings.liveFillTransparencyRange) { Text("Transparency") }
+                            .labelsHidden()
+                            .frame(width: 140)
+                        Text(settings.liveFillTransparency, format: .percent.precision(.fractionLength(0)))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, alignment: .trailing)
+                    }
+                } label: {
+                    Text("Transparency")
+                    Text("How much of the video shows through the darkened area.")
+                }
+                .disabled(!settings.liveDarkensArea)
             }
 
             Section("Privacy") {
