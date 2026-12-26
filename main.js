@@ -1,5 +1,5 @@
-// TransPop landing page: the ⌥D demo in the hero, and the latest release
-// version and star count from GitHub.
+// TransPop landing page: the ⌥D demo in the hero, the live translation film,
+// and the latest release version and star count from GitHub.
 // Every download link points at releases/latest/download/TransPop.dmg, so the
 // page works without this script. The demo's translations are written below:
 // it sends nothing anywhere.
@@ -492,6 +492,54 @@ function setUpTheme() {
 }
 
 // ---------------------------------------------------------------------------
+// Live translation: the film in the features section
+// ---------------------------------------------------------------------------
+
+const FILM_LINES = [
+  ["The last ferry leaves at nine.", "Chuyến phà cuối cùng rời bến lúc chín giờ."],
+  ["Then we still have ten minutes.", "Vậy là mình vẫn còn mười phút."],
+  ["Look, you can see the lighthouse from here.", "Nhìn kìa, từ đây thấy được ngọn hải đăng."],
+  ["I told you the walk was worth it.", "Mình đã bảo đi bộ tới đây là đáng mà."],
+];
+
+// Plays on a loop while it is on screen: the plain subtitle, a box drawn around
+// it, then each new line translated in the box.
+function setUpFilm() {
+  const film = document.querySelector(".live");
+  if (!film || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const area = film.querySelector(".area");
+  const progress = film.querySelector(".track i");
+
+  const steps = [
+    { line: 0, area: "area", ms: 1000 },
+    { line: 0, area: "area draw", ms: 1000 },
+    ...FILM_LINES.map((_, line) => ({ line, area: "area on", ms: 2600 })),
+  ];
+  let next = 0;
+  let timer = null;
+
+  function play() {
+    const step = steps[next];
+    const [original, translation] = FILM_LINES[step.line];
+    film.querySelector(".cap").textContent = original;
+    film.querySelector(".original").textContent = original;
+    film.querySelector(".translation").textContent = translation;
+    area.className = step.area;
+    progress.style.width = `${32 + next * 2}%`;
+    next = (next + 1) % steps.length;
+    timer = setTimeout(play, step.ms);
+  }
+
+  new IntersectionObserver(([entry]) => {
+    clearTimeout(timer);
+    if (entry.isIntersecting) {
+      next = 0;
+      play();
+    }
+  }, { threshold: 0.3 }).observe(film);
+}
+
+// ---------------------------------------------------------------------------
 // GitHub: latest release and stars
 // ---------------------------------------------------------------------------
 
@@ -534,5 +582,6 @@ async function showStars() {
 
 setUpTheme();
 setUpDemo();
+setUpFilm();
 showRelease();
 showStars();

@@ -28,9 +28,19 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 - The window keeps one height while visitors try words (`restHeight` in `main.js`: room for a one-word popup under any line), so closing or moving the popup never makes it jump. Only the open dictionary or a sentence translation grows it, and closing those brings it back.
 - Changing the text means updating the translations for every language in the same change.
 
+## Live translation film
+
+The "Live subtitles" row shows a drawn film instead of a screenshot, so it can move.
+
+- `assets/images/live-scene.svg` is the picture (ferry, lighthouse, moon) with its own CSS animation. The subtitle, the app's frame and the translation box are HTML over it (`.live` in `style.css`); `setUpFilm()` in `main.js` plays the lines (`FILM_LINES`) and stops while the film is off screen.
+- The frame (thin dark outline, white corner marks, × at the top right) and the box (white on near-black) copy the app, the same in light and dark mode. The box shows the original above the translation, which is the app's "Translation and original" choice, so visitors can follow it.
+- Without JavaScript, or with reduced motion, it is a still picture with the first line translated.
+- The motion is quick on purpose, so the film gets noticed.
+
 ## Content
 
 - Facts (features, shortcuts, requirements, install steps, privacy) come from `main`'s README: `git show main:README.md`. Don't invent or promise features the app doesn't have.
+- Feature texts say what the app does for the reader. Limits and timings (copy-protected video, the delay before a translation) stay in the README and the release notes.
 - Sponsor links go to `https://github.com/sponsors/huynguyen-swe` in three places: the header ("♡ Sponsor", hidden on phones with the other text links), one line under the closing band's buttons, and the footer. No Sponsor button next to Download: Download stays the one main action. The heart is a text glyph in the text color, not a new hue.
 - Under the Download button, a quiet gray box (`.first-launch`) says that macOS blocks the first launch because the app isn't notarized, and names **Open Anyway**, so visitors aren't surprised before they reach the install steps. Keep it in step with install step 2.
 - Screenshots in `assets/images/` come from `main`'s screenshot pipeline (`scripts/compose-readme-scene.swift`, `scripts/compose-ocr-scene.swift`, with `--dark` for the dark versions). The dictionary and grammar scenes are rendered with `--selection FFD84D` so the selection matches the page's yellow; the others are copies of `main`'s `docs/images/` (`git show main:docs/images/<name>.png > assets/images/<name>.png`).

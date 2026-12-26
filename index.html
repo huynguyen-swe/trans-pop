@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TransPop: translate any text on your Mac with ⌥D</title>
-  <meta name="description" content="A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus grammar fixes, polish, and more.">
+  <meta name="description" content="A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus live subtitles, grammar fixes, polish, and more.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#17181F" media="(prefers-color-scheme: dark)">
@@ -55,7 +55,7 @@
     <div class="container">
       <section class="hero">
         <h1>Select text. <span class="nowrap">Press <kbd>⌥</kbd> <kbd>D</kbd>.</span><br>Read it in <span class="y">your language</span>.</h1>
-        <p class="lead">A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus grammar fixes, polish, and more.</p>
+        <p class="lead">A small macOS menu bar app that shows the translation right under the text you select, or any area you drag on screen, in any app. Plus live subtitles, grammar fixes, polish, and more.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg">⬇ Download for Mac</a>
           <a class="btn" href="https://github.com/huynguyen-swe/trans-pop">☆ Star on GitHub</a>
@@ -89,7 +89,7 @@
     <section class="section" id="features">
       <div class="container">
         <h2>One shortcut for every kind of text</h2>
-        <p class="sub">Selected text, text in images and videos, and your own writing.</p>
+        <p class="sub">Selected text, text in images and videos, live subtitles, and your own writing.</p>
 
         <div class="frow">
           <div class="visual"><picture><source class="dark-source" srcset="assets/images/dictionary-scene-dark.png" media="(prefers-color-scheme: dark)" width="1720" height="1640"><img src="assets/images/dictionary-scene.png" width="1720" height="1590" loading="lazy" alt="The word “take” is selected in a document; the TransPop popup right under it shows the Vietnamese translation with the dictionary open: pronunciation, other translations and definitions"></picture></div>
@@ -108,6 +108,23 @@
         </div>
 
         <div class="frow">
+          <div class="visual live" role="img" aria-label="A video with a box drawn around its subtitles; each new subtitle is translated inside the box">
+            <img class="film" src="assets/images/live-scene.svg" width="720" height="460" loading="lazy" alt="">
+            <p class="cap" aria-hidden="true">The last ferry leaves at nine.</p>
+            <div class="area on" aria-hidden="true">
+              <span class="stop">×</span>
+              <div class="box"><span class="original">The last ferry leaves at nine.</span><span class="translation" lang="vi">Chuyến phà cuối cùng rời bến lúc chín giờ.</span></div>
+            </div>
+            <span class="track" aria-hidden="true"><i></i></span>
+          </div>
+          <div>
+            <h3>Live subtitles, in your language</h3>
+            <p>Draw a box around a video's subtitles once. Every new line is translated right there, until you stop it. Automatic captions that write themselves word by word work too.</p>
+            <p class="how">Menu bar → <strong>Live translate screen area…</strong></p>
+          </div>
+        </div>
+
+        <div class="frow flip">
           <div class="visual menu-visual" aria-hidden="true">
             <div class="menu">
               <div class="item on"><span>Translate</span><kbd>D</kbd></div>
@@ -126,7 +143,7 @@
           </div>
         </div>
 
-        <div class="frow flip">
+        <div class="frow">
           <div class="visual"><picture><source class="dark-source" srcset="assets/images/grammar-scene-dark.png" media="(prefers-color-scheme: dark)" width="896" height="444"><img src="assets/images/grammar-scene.png" width="896" height="444" loading="lazy" alt="A corrected sentence with removed words struck through and added words marked, with Copy and Replace buttons"></picture></div>
           <div>
             <h3>Fix grammar and polish</h3>
@@ -134,7 +151,7 @@
           </div>
         </div>
 
-        <div class="frow">
+        <div class="frow flip">
           <div class="visual menu-visual" aria-hidden="true">
             <div class="menu warn">
               <div class="warn-head">
@@ -186,6 +203,7 @@
         <p class="sub">What stays on your Mac, and what doesn't.</p>
         <ul>
           <li>Screen areas are captured in memory and read on the Mac; images are never saved or sent.</li>
+          <li>Live translation uses Apple on your Mac by default, so subtitles aren't sent. If you pick Google for it, every new line goes to Google.</li>
           <li>With the Apple engine and its language models installed, text never leaves your Mac.</li>
           <li>With the Google engine, the selected text is sent to Google for translation.</li>
           <li>Fix grammar and polish with Apple Intelligence run on the Mac. With your own LLM service, the text goes only to the server you set.</li>
