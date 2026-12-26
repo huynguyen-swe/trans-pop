@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Testing
 @testable import TransPop
 
@@ -173,5 +174,22 @@ struct RecentLanguagesTests {
         #expect(recents.languages == [.english, .french, .japanese])
         recents.add(.korean)
         #expect(recents.languages == [.korean, .english, .french])
+    }
+}
+
+@MainActor
+struct MenuSymbolTests {
+    /// A name macOS doesn't have gives no icon, and that item's title would be out of line.
+    @Test func everyMenuItemsSymbolExists() {
+        for name in AppAction.allCases.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue) {
+            #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
+        }
+    }
+
+    /// One size, or AppKit's rounding puts them out of line.
+    @Test func everyMenuIconHasTheSameSize() {
+        let icons = AppAction.allCases.filter { $0 != .copyText && $0 != .translateTo }.map(\.symbol) + StatusMenuController.Symbol.allCases.map(\.rawValue)
+        #expect(Set(icons.compactMap { StatusMenuController.image($0)?.size.width }).count == 1)
+        #expect(icons.allSatisfy { StatusMenuController.image($0)?.isTemplate == true })
     }
 }

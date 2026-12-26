@@ -1,6 +1,11 @@
 # Check the Mac's languages before a live feature starts (plan 13)
 
-Status: planned (written 2026-12-19 from the user's request; decisions taken 2026-12-21; nothing built).
+Status is tracked in [README.md](README.md). Written 2026-12-19 from the user's request, decisions taken 2026-12-21, closed 2026-12-26.
+
+- **Shipped in 1.1:** the check for live translation of a screen area (M1). How it works now is in `DESIGN.md` → "12. Live translation" → "Engine check before drawing".
+- **Moved to plan 12** ([live-captions.md](live-captions.md) → "Check before the start"): the check for captions (M2), and trying to cancel a speech model download.
+- **Moved to plan 15** ([google-limit-pause.md](google-limit-pause.md)): the pause while Google limits TransPop.
+- **Never checked:** macOS's own download prompt for translation languages (needs a pair that isn't downloaded, for example with On-Device Mode on; "Get Languages…" opens System Settings instead, which works without it), and both features with Apple Intelligence off.
 
 ## Goal
 
@@ -51,7 +56,7 @@ A panel before the run starts (for captions, the start panel of plan 12, which a
 
 The Live translation section shows the state for the current languages, as it does for Apple today, plus one line for captions' speech model when known. Settings never downloads on its own either.
 
-## When the engine fails during a run (added 2026-12-21; decisions 6 and 7 settle part of it, the rest is still to discuss)
+## When the engine fails during a run (added 2026-12-21; decisions 6–8 settle part of it, the pause moved to plan 15)
 
 What happens today, in live translation (captions will share it):
 - The Google engine retries on gtx when `translate-pa` refuses or fails at Google's end (not when offline or timed out). When both fail, the box shows the error in gray instead of the translation ("Google is limiting requests. Try again in a few minutes.").
@@ -91,8 +96,8 @@ Proposal:
   - whether `.translationTask` + `prepareTranslation()` shows macOS's download prompt from a menu bar app's panel;
   - whether a speech model download can be cancelled halfway (cancelling the task, `Progress.cancel()`) and what is left on the Mac afterwards; this needs a real download, so only with the user's agreement;
   - that captions and Apple translation work with Apple Intelligence turned off (with the user's agreement, since it changes a system setting).
-- **M1: live translation of a screen area.** The check and panel before the run, no silent switch, Vision language check, Settings line, tests, DESIGN.md. **Built 2026-12-21 (uncommitted):** `LiveReadiness` + `LiveEnginePromptView` in TransPop's popup (decision 9); live translation never falls back (decision 6); Apple's error names the pair (decision 7); Vision's message gets Open Settings (decision 4). "Get Languages…" opens System Settings and downloads nothing itself (macOS's prompt untested, M0; the name was discussed against "Open Translation Languages…" and kept, 2026-12-21); the popup closes and the next start checks again, since an answer other than installed is re-checked. Not yet checked live on screen (light and dark), nor with a pair that needs a download.
-- **M2: live captions.** The same check inside plan 12's start panel, with the speech model download and release.
+- **M1: live translation of a screen area.** The check and panel before the run, no silent switch, Vision language check, Settings line, tests, DESIGN.md. **Built 2026-12-21, shipped in 1.1:** `LiveReadiness` + `LiveEnginePromptView` in TransPop's popup (decision 9); live translation never falls back (decision 6); Apple's error names the pair (decision 7); Vision's message gets Open Settings (decision 4). "Get Languages…" opens System Settings and downloads nothing itself (macOS's prompt untested, M0; the name was discussed against "Open Translation Languages…" and kept, 2026-12-21); the popup closes and the next start checks again, since an answer other than installed is re-checked. Not yet checked live on screen (light and dark), nor with a pair that needs a download.
+- **M2: live captions.** (Moved to plan 12, 2026-12-26.) The same check inside plan 12's start panel, with the speech model download and release.
 
 ## Left out
 

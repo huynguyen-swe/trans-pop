@@ -32,6 +32,18 @@ nonisolated enum AppAction: CaseIterable, Sendable {
         }
     }
 
+    /// The SF Symbol before the title in the menu bar menu.
+    var symbol: String {
+        switch self {
+        case .translateSelection, .translateTo: "translate"
+        case .fixGrammar: "text.badge.checkmark"
+        case .polish: "wand.and.sparkles"
+        case .translateArea: "text.viewfinder"
+        case .selectArea: "selection.pin.in.out"
+        case .copyText: "document.on.document"
+        }
+    }
+
     /// Works on text (selected, or read from a screen area) as opposed to a screen area the user draws.
     var needsSelection: Bool {
         switch self {

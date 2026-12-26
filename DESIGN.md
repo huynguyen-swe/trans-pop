@@ -312,6 +312,8 @@ Settings…                 ⌘,
 Quit TransPop             ⌘Q
 ```
 
+**Every item has an icon** (SF Symbols; `AppAction.symbol`, `StatusMenuController.Symbol`; added 2026-12-26 at the user's choice). macOS gives "Settings…" a gear by itself, so without icons on the others its title was out of line, and icons tell the "… screen area" items apart. macOS 27 hides most menu icons by default ("AppKit determines the visibility of menu item images, and will typically hide images", `NSMenuItem.h`), so every item asks for its icon with `preferredImageVisibility = .visible`; macOS 26 shows them anyway. Each symbol is drawn in the middle of a canvas of one size (`StatusMenuController.image`), at the size AppKit gives symbols in menus: AppKit centers each image and rounds its place, which put the gear 1 pt left of the Quit icon (seen by the user 2026-12-26). The action menu (⌥E) has none: it shows a key for each item instead. Check with `--selftest-menu`.
+
 One extra item per **missing** permission at the top, each opening its own pane, re-checked every time the menu opens:
 
 - "Grant Accessibility access…" (on macOS 27: "Grant Device Control and Data Access…") when Accessibility is missing. It only asks macOS (`AXIsProcessTrustedWithOptions` with the prompt option): macOS then shows its own dialog with "Open System Settings" and lists TransPop in the pane, every time access is missing, also when TransPop is already listed but switched off (seen 2026-12-01, macOS 27). Opening the pane as well, as before, showed both at once.

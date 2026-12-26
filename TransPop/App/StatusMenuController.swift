@@ -85,6 +85,48 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     static let startLiveTitle = "Live translate screen area…"
     static let stopLiveTitle = "Stop live translation"
 
+    /// The icons of the items that aren't an `AppAction`. Every item has one: macOS gives Settings a
+    /// gear by itself, and the title of an item without an icon isn't aligned with it.
+    enum Symbol: String, CaseIterable {
+        case grant = "hand.raised"
+        case startLive = "captions.bubble"
+        case stopLive = "stop.circle"
+        case update = "arrow.up.circle"
+        case settings = "gearshape"
+        case quit = "xmark.rectangle"
+
+        var image: NSImage? { StatusMenuController.image(rawValue) }
+    }
+
+    /// The symbol in the middle of a canvas as large for every item. AppKit centers each image in the
+    /// icon column and rounds its place, so symbols of different widths end up to 1 pt out of line
+    /// (the gear and the Quit icon below it, measured 2026-12-26).
+    static func image(_ name: String) -> NSImage? {
+        guard let symbol = symbol(name) else { return nil }
+        let image = NSImage(size: canvasSize, flipped: false) { bounds in
+            symbol.draw(in: NSRect(x: bounds.midX - symbol.size.width / 2, y: bounds.midY - symbol.size.height / 2,
+                                   width: symbol.size.width, height: symbol.size.height))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// The menu font's size at the small scale: what AppKit makes of a symbol in a menu.
+    private static func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .regular, scale: .small))
+    }
+
+    /// Fits the widest and the tallest symbol of the menu.
+    private static let canvasSize: NSSize = {
+        let sizes = (menuActions.map(\.symbol) + Symbol.allCases.map(\.rawValue)).compactMap { symbol($0)?.size }
+        return NSSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+    }()
+
+    /// Translate selection, Translate screen area (as before), then the grammar items.
+    private static let menuActions: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .selectArea]
+
     // MARK: - NSMenuDelegate
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -105,11 +147,46 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         grantAccessibilityItem.isHidden = AccessibilityPermission.isTrusted
         grantScreenRecordingItem.isHidden = !ScreenRecordingPermission.hasUsedAreaTranslation() || ScreenRecordingPermission.isGranted
         grantSeparator.isHidden = grantAccessibilityItem.isHidden && grantScreenRecordingItem.isHidden
-        liveItem.title = isLiveRunning() ? Self.stopLiveTitle : Self.startLiveTitle
+        let isRunning = isLiveRunning()
+        liveItem.title = isRunning ? Self.stopLiveTitle : Self.startLiveTitle
+        liveItem.image = (isRunning ? Symbol.stopLive : .startLive).image
         let update = availableUpdate()
         updateItem.title = update.map(Self.updateTitle) ?? ""
         updateItem.isHidden = update == nil
+        #if DEBUG
+        guard showsEveryItem else { return }
+        updateItem.title = Self.updateTitle(update ?? AppVersion("9.9")!)
+        for item in menu.items { item.isHidden = false }
+        #endif
     }
+
+    #if DEBUG
+    private var showsEveryItem = false
+
+    /// Opens the menu for a moment and saves it as an image (`--selftest-menu`). The menu's material
+    /// isn't in the image.
+    func writeSnapshot(to url: URL, everyItem: Bool) {
+        showsEveryItem = everyItem
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        // The menu runs its own run loop mode while it is open.
+        let timer = Timer(timeInterval: 0.6, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                // Besides the menu there are the small windows of the menu bar icon.
+                let views = NSApp.windows.filter { !before.contains(ObjectIdentifier($0)) && $0.isVisible }.compactMap(\.contentView)
+                if let view = views.max(by: { $0.bounds.height < $1.bounds.height }),
+                   let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: image)
+                    try? image.representation(using: .png, properties: [:])?.write(to: url)
+                    AppLog.print("menu: \(image.size) → \(url.path)")
+                }
+                self?.menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        let screen = NSScreen.main?.visibleFrame ?? .zero
+        menu.popUp(positioning: nil, at: NSPoint(x: screen.midX, y: screen.midY), in: nil)
+    }
+    #endif
 
     static func updateTitle(_ version: AppVersion) -> String {
         "TransPop \(version) is available"
@@ -131,22 +208,23 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         grantAccessibilityItem.target = self
         grantAccessibilityItem.action = #selector(grantAccessibility)
+        grantAccessibilityItem.image = Symbol.grant.image
         menu.addItem(grantAccessibilityItem)
 
         grantScreenRecordingItem.title = "Grant Screen Recording access…"
         grantScreenRecordingItem.target = self
         grantScreenRecordingItem.action = #selector(grantScreenRecording)
+        grantScreenRecordingItem.image = Symbol.grant.image
         menu.addItem(grantScreenRecordingItem)
         menu.addItem(grantSeparator)
 
         noSelectionItem.isHidden = true
         menu.addItem(noSelectionItem)
 
-        // Translate selection, Translate screen area (as before), then the grammar items.
-        let order: [AppAction] = [.translateSelection, .translateArea, .fixGrammar, .polish, .selectArea]
-        for action in order {
+        for action in Self.menuActions {
             let item = NSMenuItem(title: action.title, action: #selector(runAction(_:)), keyEquivalent: "")
             item.target = self
+            item.image = Self.image(action.symbol)
             actionItems[action] = item
             menu.addItem(item)
         }
@@ -162,6 +240,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         updateItem.target = self
         updateItem.action = #selector(openUpdate)
+        updateItem.image = Symbol.update.image
         updateItem.isHidden = true
         // A chip on the right says where the item leads and makes it stand out from the actions. AppKit's
         // own menu item badge: the menu widens to fit the title and the chip, so they never overlap.
@@ -170,12 +249,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
+        settingsItem.image = Symbol.settings.image
         menu.addItem(settingsItem)
 
         let quitItem = NSMenuItem(title: "Quit TransPop", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
+        quitItem.image = Symbol.quit.image
         menu.addItem(quitItem)
 
+        if #available(macOS 27, *) {
+            // macOS 27 hides most menu icons unless the app asks for them.
+            for item in menu.items { item.preferredImageVisibility = .visible }
+        }
         statusItem.menu = menu
     }
 
