@@ -114,9 +114,10 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | All actions at the pointer | Press **⌥E**, then a key: **D** translate, **L** translate to another language, **G** fix grammar, **P** polish, **⇧D** translate a screen area, **⇧S** select text in a screen area. Return runs the highlighted item, Esc closes |
 | Copy, fix or polish text you can't select | Press **⌥E** then **⇧S** (or menu → Select text in screen area) and drag a box. The popup shows the text it read: **C** copy, **D** translate, **L** translate to another language, **G** fix grammar, **P** polish. **⌫** goes back from a result to the text |
 | Translate subtitles as they appear | Menu → **Live translate screen area…**, drag a box around the subtitles. Drag the frame's corners to resize it, its edges to move it; drag the translation box to put it elsewhere, its sides to change its width. **×** on the frame or menu → Stop live translation ends it |
+| Translate text inside the popup | Select it in the popup and press **⌥D**, e.g. an English definition in the dictionary view. **⌥E** opens the action menu for it. **⌫** (or ‹ Back) returns to where you were |
 | Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | See what Polish changed | **Show changes** (Tab) |
-| Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open |
+| Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open with nothing selected in it |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | **Copy** under it, or ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |

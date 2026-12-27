@@ -38,11 +38,24 @@ final class PopupController {
     /// Whether results offer Replace: true for selected text from the action menu or the menu
     /// bar's grammar items; false for ⌥D and screen areas. Reset when the popup closes.
     var replaceEnabled = false
-    /// Called by Back (⌫ or "‹ Back") on a result reached from text read in a screen area.
+    /// Called by Back (⌫ or "‹ Back"), which is offered while there is a page to return to.
     var onBack: (() -> Void)?
-    /// Whether results, messages and loading states offer Back: true after an action chosen under
-    /// text read from a screen area. Reset when the popup closes.
-    var backEnabled = false
+    /// Set when the text behind the popup's content was copied as concealed (a password manager), so
+    /// text selected in it is treated the same. Reset when the popup closes.
+    var isConcealed = false
+
+    /// What Back returns to: a page the user worked on from inside the popup (text read from a screen
+    /// area, or a result with text selected in it), as it was. Only text; gone when the popup closes.
+    private struct Page {
+        var state: PopupState
+        var isDictionaryExpanded: Bool
+        var scrollOffset: CGFloat
+        var protection: ResultProtection?
+        var replaceEnabled: Bool
+        var isConcealed: Bool
+    }
+    private var pages: [Page] = []
+    var canGoBack: Bool { !pages.isEmpty }
     /// Called with the choice made in the sensitive text warning (click, ↩, ⌘↩, ⇧⌘↩).
     var onSensitiveChoice: ((SensitiveChoice) -> Void)?
     /// Called with the button clicked in live translation's engine prompt (Cancel closes the popup first).
@@ -59,10 +72,34 @@ final class PopupController {
         return true
     }
 
-    /// The text read from a screen area is shown with its actions ("Select text in screen area").
-    var isShowingReadText: Bool {
-        guard panel.isVisible, case .readText = state else { return false }
+    var isShowingLanguageList: Bool {
+        guard panel.isVisible, case .languageList = state else { return false }
         return true
+    }
+
+    /// The text read from a screen area, while it is shown with its actions ("Select text in screen area").
+    var readText: String? {
+        guard panel.isVisible, case .readText(let text, _) = state else { return nil }
+        return text
+    }
+
+    /// The text selected in the popup, on a page with content (a translation, the dictionary view, a
+    /// rewrite result, read text); nil when nothing is.
+    var selection: PopupSelection? {
+        guard panel.isVisible else { return nil }
+        switch state {
+        case .result where isDictionaryExpanded:
+            return PopupSelection(text: content.dictionarySelectedText, isConcealed: isConcealed)
+        case .rewrite(let presentation) where !presentation.hasChanges:
+            // "No mistakes found." isn't content.
+            return nil
+        case .result, .rewrite, .readText:
+            let hidden = PopupSelection.hiddenParts(protection?.notSent ?? [], in: content.textView.string,
+                                                    range: content.textView.selectedRange())
+            return PopupSelection(text: content.selectedText, isConcealed: isConcealed || hidden.cut, hasHiddenPart: hidden.whole)
+        default:
+            return nil
+        }
     }
 
     /// True when the popup shows a single-word result that has dictionary data.
@@ -82,6 +119,7 @@ final class PopupController {
     ///   TransPop is active for this popup (screen area translation).
     func show(_ state: PopupState, anchor: PopupAnchor, focusReturnApp: NSRunningApplication? = nil) {
         self.anchor = anchor
+        pages = []
         apply(state)
         guard !panel.isVisible else { return }
         self.focusReturnApp = focusReturnApp
@@ -101,6 +139,34 @@ final class PopupController {
     func update(_ state: PopupState, protection: ResultProtection? = nil) {
         guard panel.isVisible else { return }
         apply(state, protection: protection)
+    }
+
+    /// Keeps the page on screen for Back; what is shown next (`update`) takes its place. That has no
+    /// Replace: it comes from the popup's text, not from the selection in the app.
+    /// - Parameter action: Highlighted in the page's list when it is shown again (read text).
+    func keepPage(highlighting action: AppAction? = nil) {
+        guard panel.isVisible else { return }
+        var state = state
+        if let action, var model = state.menuModel {
+            model.highlight(action)
+            state = state.replacingMenuModel(model)
+        }
+        pages.append(Page(state: state, isDictionaryExpanded: isDictionaryExpanded, scrollOffset: content.scrollOffset,
+                          protection: protection, replaceEnabled: replaceEnabled, isConcealed: isConcealed))
+        replaceEnabled = false
+    }
+
+    /// Shows the last kept page again, as it was, with nothing selected.
+    func goBack() {
+        guard panel.isVisible, let page = pages.popLast() else { return }
+        state = page.state
+        protection = page.protection
+        replaceEnabled = page.replaceEnabled
+        isConcealed = page.isConcealed
+        isDictionaryExpanded = page.isDictionaryExpanded
+        speech.stop()
+        layout()
+        content.scrollOffset = page.scrollOffset
     }
 
     /// Expands or collapses the dictionary view of a single-word result.
@@ -125,7 +191,8 @@ final class PopupController {
     private func hide() {
         focusReturnApp = nil
         replaceEnabled = false
-        backEnabled = false
+        pages = []
+        isConcealed = false
         speech.stop()
         panel.orderOut(nil)
         removeOutsideClickMonitor()
@@ -137,6 +204,13 @@ final class PopupController {
     var debugState: PopupState? { panel.isVisible ? state : nil }
     var debugFrame: CGRect { panel.frame }
     var debugProtection: ResultProtection? { protection }
+    var debugIsDictionaryExpanded: Bool { isDictionaryExpanded }
+    var debugScrollOffset: CGFloat {
+        get { content.scrollOffset }
+        set { content.scrollOffset = newValue }
+    }
+    @discardableResult
+    func debugSelect(_ text: String) -> Bool { content.debugSelect(text) }
 
     /// Writes the popup's content to a PNG (layout check without screen recording permission).
     func writeSnapshot(to url: URL) {
@@ -293,8 +367,8 @@ final class PopupController {
                 ScreenRecordingPermission.openSystemSettings()
             }
         }
-        if backEnabled, case .message = state {
-            return PopupLink(title: "‹ Back", symbol: "delete.left", accessibilityLabel: "Back to the text read from the screen area") { [weak self] in
+        if canGoBack, case .message = state {
+            return PopupLink(title: "‹ Back", symbol: "delete.left", accessibilityLabel: "Back") { [weak self] in
                 self?.onBack?()
             }
         }
@@ -309,18 +383,18 @@ final class PopupController {
 
     /// Back, for the result footers: nil unless Back is offered.
     private var backAction: (() -> Void)? {
-        backEnabled ? { [weak self] in self?.onBack?() } : nil
+        canGoBack ? { [weak self] in self?.onBack?() } : nil
     }
 
     // MARK: - Action menu
 
     /// The keys of the action menu and of the list under read text: a letter runs its item, ↑ ↓
-    /// move, Return runs the highlighted one. ⌫ is Back when offered.
+    /// move, Return runs the highlighted one. ⌫ is Back when there is a page to return to.
     func handleMenuKey(_ event: NSEvent) -> Bool {
         if case .languageList(let chooser) = state {
             return handleLanguageListKey(event, chooser: chooser)
         }
-        if Int(event.keyCode) == Self.deleteKeyCode, backEnabled, state.menuModel == nil {
+        if Int(event.keyCode) == Self.deleteKeyCode, canGoBack {
             onBack?()
             return true
         }
@@ -432,7 +506,7 @@ final class PopupController {
     static let escapeKeyCode = 53
     /// Switches a rewrite result between the marked and the clean text.
     static let tabKeyCode = 48
-    /// ⌫: Back to the read text.
+    /// ⌫: Back.
     static let deleteKeyCode = 51
 
     /// ⌘R: Replace, when the result offers it (same as clicking Replace).

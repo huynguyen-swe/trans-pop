@@ -220,7 +220,7 @@ The app has three pieces of UI: the **popup**, a small **Settings window**, and 
 
 Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.) The one popup that shows original text is "Select text in screen area" (see "6. Translate a screen area"): text read from the screen can't be copied any other way, and seeing it shows recognition mistakes; its results add **‹ Back ⌫**.
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.) The one popup that shows original text is "Select text in screen area" (see "6. Translate a screen area"): text read from the screen can't be copied any other way, and seeing it shows recognition mistakes; its results add **‹ Back ⌫**, as do results of text selected in the popup (below).
 
 | State | Content |
 |---|---|
@@ -235,10 +235,22 @@ Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Se
 
 If the fallback engine was used, the popup looks the same; it is not announced. Results of text the sensitive text check flagged are the exception: they say where they were processed (see "11. Sensitive text").
 
+**Text selected in the popup** (plan 16, 2026-12-27). With text selected in the popup, ⌥D translates that text (From → Into, no guessing from the selection) and ⌥E opens the action menu for it; the result takes the place of the content, at the same spot, with **‹ Back ⌫**. It can be repeated, one step back at a time. With nothing selected, both shortcuts work as described elsewhere.
+
+- Pages it works on: a translation, the dictionary view, a rewrite result, text read from a screen area (whose own keys C, D, L, G, P keep working on the whole text). Not messages, "No mistakes found.", waiting states, the menu, the language list or the sensitive text warning (`PopupController.selection`). Spaces and line breaks alone count as nothing; words a rewrite removed are left out (`MarkedText.notInResult`).
+- The popup reads its own text view: no Accessibility call, no clipboard, and the popup stays open.
+- **One history for every Back** (`PopupController.keepPage` / `goBack`), text read from a screen area included. Back shows the page as it was: the dictionary open or not, scroll position, Show changes, the "Processed by" row, Replace. Nothing is requested again and nothing is selected. It cancels a request still running. The pages are text only and are gone when the popup closes or a new request opens it.
+- While waiting, under a settings problem and in the open dictionary view, Back is only the ⌫ key; "Show less" shows the button.
+- In the menu opened for the popup's text, ⌫ and ⌥E return to the page and ⌥D translates the text. Esc closes the popup everywhere, except in "Translate to…" (back to the menu).
+- No Replace on these results: the popup's text can't be edited. Back brings it back for the page that had it.
+- Moving the highlight in the list under read text (the pointer passing over it) lays the popup out again; the text's selection and scroll position now stay.
+- Cost, measured 2026-12-27 (Debug build, against the same loop without keeping pages): about 4 KB for a word with its dictionary, 21 KB for a translation of 20,000 characters, 19 KB for a rewrite of 2,700 characters with its changes; no limit on the number of steps. Back takes 2–7 ms, the same as showing a page; reading the selection about 0.01 ms.
+- Check with `--selftest-popup-selection`.
+
 **Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
 
 - Shown only when the selection is a single word and the response contains `dict` or `definitions`.
-- Open: click "Dictionary", or press the hotkey again while the popup is open. Close: "Show less", `Esc` closes the whole popup.
+- Open: click "Dictionary", or press the hotkey again while the popup is open with nothing selected in it. Close: "Show less", `Esc` closes the whole popup.
 - The toggle never moves: when expanded, "Show less ⌃" sits exactly where "Dictionary ⌄" was (directly under the translation), so the same click opens and closes.
 - The same panel grows in place from its top-left corner: width 320 → 400 pt; scrolls past ~60% of the screen height.
 - Content, top to bottom:
@@ -440,7 +452,7 @@ The read text with the actions to run on it (plan 5, 2026-12-07), so text that c
 - Same overlay, capture, reading states and permission as ⌥⇧D. The popup, under the area, shows the read text (after `TextPreprocessor.prepare`: lines of a paragraph joined, paragraphs separated by a blank line), selectable, scrolling past 40 % of the screen height, and under it the list: **Copy C**, **Translate to ‹Into› D**, **Translate to… L**, **Fix grammar G**, **Polish P**. The list is the action menu's (`ActionMenuModel` with `AppAction.readTextActions`, the same rows and keyboard rules, Copy highlighted first) and always stays visible.
 - Copy (C, Return, click) copies the whole text and closes; ⌘C copies the selected part (or the whole text) without closing. Esc closes. Nothing is sent anywhere until an action that needs a service is picked.
 - The actions work as for selected text: Translate as ⌥⇧D (From → Into, dictionary view for one word), Translate to… with `sl = auto` (Esc in its list goes back to the read text), Fix grammar and Polish (Polish is new for screen areas). Results have Copy and **‹ Back ⌫**, no Replace.
-- Back (⌫ or the button, also under errors) cancels a request still running and shows the read text again, without reading the screen again, the action just used highlighted. The text lives in memory only while the popup is open.
+- Back (⌫ or the button, also under errors) cancels a request still running and shows the read text again, without reading the screen again, the action just used highlighted (the popup's one history of pages, see "4. Popup" → "Text selected in the popup"). The text lives in memory only while the popup is open.
 
 ### 7. Action menu (⌥E)
 
@@ -565,7 +577,8 @@ Before text leaves the Mac (Google, or a custom LLM), TransPop checks it on the 
 - A choice that can't run is dimmed with a short reason right under it: "Apple can't translate ‹English → Khmer›", "Apple Intelligence isn't available" (Polish), "The whole text is the ‹card number›" (nothing left to hide around). Titles stay on one line; a long host is shortened in the middle.
 - ↑ ↓ and the pointer (only when it moves, as in the action menu) move the highlight over the choices that can run; Return runs the highlighted one, and ↩ is shown on that row; ⌘↩ and ⇧⌘↩ run theirs while another choice is highlighted, and are shown only then (the highlighted choice shows ↩ and only Return runs it; "on this Mac" has no key of its own). The highlight starts on "on this Mac" when it can run, else on nothing, so Return never sends text unless the user moved there.
 - Gray text in the warning (and a rewrite result's change count) uses the system's secondary and tertiary label colors resolved to plain RGB (`PopupGray`): SwiftUI's `.secondary` is drawn vibrant on the popup's material and came out nearly black over dark windows (seen live 2026-12-09). The reason under a dimmed choice is as dim as the choice.
-- Esc closes; ⌫ goes back to text read from a screen area; ⌘C copies nothing. No remembered choice: every flagged text asks again.
+- Esc closes; ⌫ goes back when there is a page to return to; ⌘C copies nothing. No remembered choice: every flagged text asks again.
+- Text selected in the popup is checked like any other (plan 16). Two cases count as a password whatever they look like, since a piece of a secret may not look like one: text selected on a page that came from a concealed copy, and a selection that cuts through a part that wasn't sent. A part taken whole counts so only when the check no longer recognizes it.
 - A failed choice shows the warning again with a white warning sign on a solid red circle, the reason as the title, what happened to the text under it ("Nothing was sent. …", "The API key was never sent."), and the other choices.
 
 **Flagged text afterwards** (`TranslationService.translateFlagged`, `RewriteRoute`): no cache, no fallback, no Google dictionary request (Apple), no dictionary view. The result has a small gray row under the footer, on the left like the buttons: "Processed by Apple Translation on this Mac", "Processed by Apple Intelligence on this Mac", "Spelling checked on this Mac", "Processed by Google · API key hidden", "Processed by ‹LLM host›". Other popups are unchanged.
