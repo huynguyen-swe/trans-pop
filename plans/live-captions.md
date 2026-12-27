@@ -20,12 +20,13 @@ It complements plan 10: plan 10 reads subtitles that are on the screen, this one
    - "Translate from" on "Detect language": nothing is chosen; the user picks one.
    - Captions start only after the user confirms.
    - The same panel holds decision 1's sound choice, so starting is one panel and one confirm.
-4. **Display: the last few lines.** The sentence being spoken shows as it is recognized (it can still change), in gray; each sentence's translation appears when the sentence ends. "Translation only" or "Translation and original": **a Show setting of its own** (decided 2026-12-15), not plan 10's, so each feature keeps its own choice. Default "Translation only", like plan 10. Nothing is kept after it stops.
-   - Decided 2026-12-25, together with plan 14 (its decision 4): the sentence being spoken shows in gray with "Translation only" too, on one line holding its newest words. (2026-12-26: for live translation the user now wants the original only with "Translation and original"; to be settled for captions before M1.)
+4. **Display: the last few lines.** "Translation only" or "Translation and original": **a Show setting of its own** (decided 2026-12-15), not plan 10's, so each feature keeps its own choice. Default "Translation only", like plan 10. Nothing is kept after it stops.
+   - **The original (gray) shows only with "Translation and original"** (decided 2026-12-27), also for the sentence being spoken; the same rule as live translation. It replaces the 2026-12-25 decision to show the sentence being spoken in gray with "Translation only" too.
+   - **A sentence is translated while it is spoken** (decided 2026-12-27), since "Translation only" would otherwise show nothing until it ends (28 s in M0's run-on sentence). As in plan 14 (`LiveTextFollower`): again at every 4 new words, the last 2 words held back, and once more when the sentence ends. About 3–4 requests a sentence, which matters only with Google.
 5. **Engine and settings: shared with live translation.** Captions use the live translation engine (Apple by default). They never move to another engine by themselves: without Apple's languages the start asks what to do (plan 13, decisions 1 and 6). Their settings sit in the same Settings section as live translation, so the user sees they share the engine. Each has its own Show setting (decision 4).
 6. **Start and stop:**
-   - A menu item right under "Live translate screen area…" (name to choose; "Live captions…" for now), and "Stop live captions" while it runs.
-   - **Only one of the two runs at a time**: starting captions stops live translation of a screen area, and the other way around (or the other item is disabled while one runs; to choose in M1).
+   - A menu item right under "Live translate screen area…": **"Live captions…"** with an ear icon (`ear`), and "Stop live captions" while it runs (name and icon decided 2026-12-27).
+   - **Only one of the two runs at a time**: starting captions stops a running live translation of a screen area by itself, and the other way around (decided 2026-12-27; neither menu item is disabled). The running one stops **as soon as the other's menu item is clicked**, before the start panel or the drawing of the area (the user's choice, 2026-12-27: simpler than waiting for the other to really start). So after Cancel neither runs.
    - **While it runs, the menu bar icon has a badge with an ear** (SF Symbol `ear` exists on macOS 26/27; drawn in the same top-left notch as plan 10's Bars badge, chosen from snapshots).
    - The caption box has a stop button, like plan 10's area frame.
 7. **No microphone.** Only what the Mac plays. In a call the other people's voices are played, so they get captions; the user's own voice doesn't.
@@ -42,15 +43,15 @@ Two on-device recognizers come with the Speech framework's `SpeechAnalyzer`:
 
 - Plan: `SpeechTranscriber` when it supports the spoken language, otherwise `DictationTranscriber`. The start panel lists the languages either supports.
 - Only English was installed. Other languages need their model downloaded once (`AssetInventory`), **only after the user agrees** in the start panel (decision 8), which then shows progress. M0: Japanese 341 MB in 60 s, Vietnamese 517 MB in 73 s (English, installed: 379 MB). The download's `Progress` reports a fraction only, no bytes.
-- Both give **volatile results** (the text so far, may still change) and **final results** (a finished stretch of speech). Volatile results fill the gray line; final results are translated.
+- Both give **volatile results** (the text so far, may still change) and **final results** (a finished stretch of speech). Volatile results feed the sentence being spoken (translated while it is spoken, shown in gray only with "Translation and original"); final results give the finished sentence.
 
 ## How it works
 
 1. **Start panel** (decisions 1 and 3), then the caption box appears.
 2. **Tap the sound.** A process tap on all processes except TransPop (or on the chosen app), in a private aggregate device **with no sub-device** (see "M0 results"); buffers are converted to the recognizer's format (`SpeechAnalyzer.bestAvailableAudioFormat`: 16 kHz mono 16-bit) and fed to the analyzer as they come.
-3. **Recognize.** Volatile results replace the gray line; each final result becomes a sentence.
-4. **Split long speech.** A final result only comes after a pause. M0 confirmed the problem: 28 s of speech without a pause gave one final result at the end. So the volatile text is cut at sentence punctuation, or translated as it stands after a few seconds (rule and value to choose in M1, stated in the reply and the PR).
-5. **Translate each sentence** with the live engine, through the same path as plan 10 (`LiveTranslator`: the sensitive text check with hide-and-send, the cache, single words without dictionary data). Only the newest matters if translations fall behind; sentences are translated in order.
+3. **Recognize.** Volatile results replace the sentence being spoken; each final result becomes a finished sentence.
+4. **Split long speech.** A final result only comes after a pause. M0 confirmed the problem: 28 s of speech without a pause gave one final result at the end. So the volatile text is translated while it grows (decision 4). Where a finished sentence is cut without a final result: plan 14's rules (sentence punctuation; without punctuation, a pause or a number of words), checked on speech in M1, with the values stated in the reply and the PR.
+5. **Translate each sentence**, while it is spoken and once more when it ends, with the live engine, through the same path as plan 10 (`LiveTranslator`: the sensitive text check with hide-and-send, the cache, single words without dictionary data). Only the newest matters if translations fall behind; sentences are translated in order.
 6. **Show** the last few lines in the box: older lines move up and fade out.
 7. **Silence:** nothing to do; the box keeps the last lines for a while, then empties (time from M0).
 
@@ -79,7 +80,7 @@ Plan 13's milestone 2, moved here 2026-12-26 when that plan was closed. Live tra
 
 ## Settings
 
-The Live translation section becomes the home of both features (section name to choose: "Live translation and captions" or keep "Live translation" with captions inside):
+The Live translation section becomes the home of both features, named **"Live translation and captions"** (decided 2026-12-27):
 - Engine (shared).
 - Show for screen areas, and Show for captions (separate settings): translation only, or translation and original.
 - Darken the area: screen areas only, labeled so.
