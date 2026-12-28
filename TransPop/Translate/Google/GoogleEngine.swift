@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 /// The Google translation engine as the rest of the app sees it: translations, and dictionary
-/// data for words.
+/// data for text that has some.
 protocol GoogleTranslating: Translator {
     /// Dictionary data for a single word (other translations, definitions, phonetics), or nil
     /// when Google has none.
@@ -16,10 +16,8 @@ extension GoogleTranslating {
 }
 
 /// One of Google's endpoints behind the engine.
-protocol GoogleEndpoint {
+protocol GoogleEndpoint: Translator {
     var kind: GoogleEndpointKind { get }
-    /// The translation, with dictionary data when `text` is a single word.
-    func translate(_ text: String, from: String, to: String) async throws -> Translation
     /// The phonetics of `word` alone; nil when there are none or the request failed.
     func phonetic(of word: String, from: String, to: String) async -> String?
 }
@@ -62,16 +60,16 @@ struct GoogleEngine: GoogleTranslating {
         self.onKeyRejected = onKeyRejected
     }
 
-    func translate(_ text: String, from: String, to: String) async throws -> Translation {
-        try await translateReportingEndpoint(text, from: from, to: to).translation
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation {
+        try await translateReportingEndpoint(text, from: from, to: to, dictionary: dictionary).translation
     }
 
     /// The translation and the endpoint that gave it (for debug output).
-    func translateReportingEndpoint(_ text: String, from: String, to: String) async throws
+    func translateReportingEndpoint(_ text: String, from: String, to: String, dictionary: Bool = true) async throws
         -> (translation: Translation, endpoint: GoogleEndpointKind) {
         if state.usesTranslatePa(at: now()) {
             do {
-                let translation = try await translate(text, from: from, to: to, with: translatePa)
+                let translation = try await translate(text, from: from, to: to, dictionary: dictionary, with: translatePa)
                 return (translation, .translatePa)
             } catch {
                 try fallBackOrThrow(error)
@@ -79,7 +77,7 @@ struct GoogleEngine: GoogleTranslating {
             }
         }
         // When gtx fails too, its error is the one shown: it was the last attempt.
-        return (try await translate(text, from: from, to: to, with: gtx), .gtx)
+        return (try await translate(text, from: from, to: to, dictionary: dictionary, with: gtx), .gtx)
     }
 
     /// gtx answers when `translate-pa` refused or failed at Google's end, not when the network
@@ -98,18 +96,22 @@ struct GoogleEngine: GoogleTranslating {
 
     /// One endpoint's translation. Google only returns phonetics for lowercase words ("floor" has
     /// them, "Floor" doesn't): for a capitalized word, the same endpoint is asked once more for the
-    /// lowercase form's phonetics.
-    private func translate(_ text: String, from: String, to: String, with endpoint: GoogleEndpoint) async throws -> Translation {
-        var translation = try await endpoint.translate(text, from: from, to: to)
+    /// lowercase form's phonetics. Not for phrases, which often have none: they stay at one request
+    /// (plan 17).
+    private func translate(_ text: String, from: String, to: String, dictionary: Bool,
+                           with endpoint: GoogleEndpoint) async throws -> Translation {
+        var translation = try await endpoint.translate(text, from: from, to: to, dictionary: dictionary)
         let lowercased = text.lowercased()
-        if var word = translation.word, word.phonetic == nil, lowercased != text {
+        if var word = translation.word, word.phonetic == nil, lowercased != text, Self.isSingleWord(text) {
             word.phonetic = await endpoint.phonetic(of: lowercased, from: from, to: to)
             translation.word = word
         }
         return translation
     }
 
-    /// One token of letters, short enough to be a dictionary word.
+    /// One token of letters, short enough to be a dictionary word. Used where a request of its own is
+    /// worth it only for a word: the dictionary next to an Apple translation, and phonetics. A Google
+    /// translation asks for dictionary data whatever the text (plan 17).
     nonisolated static func isSingleWord(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= maxWordLength else { return false }

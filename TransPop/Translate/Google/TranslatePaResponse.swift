@@ -42,26 +42,24 @@ nonisolated struct TranslatePaResponse: Decodable {
 
         var translation = Translation(text: keepingLineBreaks(of: query, in: text),
                                       detectedSource: response.sourceLanguage, word: nil)
-        if GoogleEngine.isSingleWord(query) {
-            let word = WordInfo(
-                source: query.trimmingCharacters(in: .whitespacesAndNewlines),
-                phonetic: response.sourceTransliteration.flatMap { $0.isEmpty ? nil : $0 },
-                alternatives: (response.bilingualDictionary ?? []).flatMap { group in
-                    (group.entry ?? []).compactMap { entry in
-                        guard let term = entry.word, !term.isEmpty else { return nil }
-                        return WordInfo.Alternative(term: term, partOfSpeech: group.pos ?? "",
-                                                    backTranslations: entry.reverseTranslation ?? [])
-                    }
-                },
-                definitions: (response.definitions ?? []).flatMap { group in
-                    (group.entry ?? []).compactMap { entry in
-                        guard let gloss = entry.gloss, !gloss.isEmpty else { return nil }
-                        return WordInfo.Definition(partOfSpeech: group.pos ?? "", gloss: gloss, example: entry.example)
-                    }
+        let word = WordInfo(
+            source: query.trimmingCharacters(in: .whitespacesAndNewlines),
+            phonetic: response.sourceTransliteration.flatMap { $0.isEmpty ? nil : $0 },
+            alternatives: (response.bilingualDictionary ?? []).flatMap { group in
+                (group.entry ?? []).compactMap { entry in
+                    guard let term = entry.word, !term.isEmpty else { return nil }
+                    return WordInfo.Alternative(term: term, partOfSpeech: group.pos ?? "",
+                                                backTranslations: entry.reverseTranslation ?? [])
                 }
-            )
-            translation.word = word.isEmpty ? nil : word
-        }
+            },
+            definitions: (response.definitions ?? []).flatMap { group in
+                (group.entry ?? []).compactMap { entry in
+                    guard let gloss = entry.gloss, !gloss.isEmpty else { return nil }
+                    return WordInfo.Definition(partOfSpeech: group.pos ?? "", gloss: gloss, example: entry.example)
+                }
+            }
+        )
+        translation.word = word.isEmpty ? nil : word
         return translation
     }
 

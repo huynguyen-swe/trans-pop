@@ -19,8 +19,8 @@ struct TranslatePaEndpoint: GoogleEndpoint {
         self.key = key
     }
 
-    func translate(_ text: String, from: String, to: String) async throws -> Translation {
-        let request = Self.makeRequest(text: text, from: from, to: to, timeout: timeout, key: key)
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation {
+        let request = Self.makeRequest(text: text, from: from, to: to, timeout: timeout, key: key, dictionary: dictionary)
         let data = try await GoogleHTTP.send(request, with: client, failure: Self.keyFailure)
         return try TranslatePaResponse.parse(data, query: text)
     }
@@ -33,11 +33,12 @@ struct TranslatePaEndpoint: GoogleEndpoint {
 
     /// A POST with `X-HTTP-Method-Override: GET`: Google APIs take it as a GET, so the text and the
     /// key stay out of the URL (the extension sends a GET with both in it; a plain form POST gets 400).
-    /// Words also ask for dictionary data, with part-of-speech labels in the target language
-    /// (`query.display_language`), as gtx's `hl` does.
-    /// - Parameter phoneticOnly: Request only the source transliteration.
+    /// - Parameters:
+    ///   - dictionary: Ask for dictionary data too, with part-of-speech labels in the target language
+    ///     (`query.display_language`), as gtx's `hl` does.
+    ///   - phoneticOnly: Request only the source transliteration.
     static func makeRequest(text: String, from: String, to: String, timeout: TimeInterval, key: String,
-                            phoneticOnly: Bool = false) -> URLRequest {
+                            dictionary: Bool = false, phoneticOnly: Bool = false) -> URLRequest {
         var fields = [
             ("params.client", "gtx"),
             ("query.source_language", from),
@@ -47,7 +48,7 @@ struct TranslatePaEndpoint: GoogleEndpoint {
             fields.append(("data_types", "ROMANIZATION_SOURCE"))
         } else {
             fields.append(("data_types", "TRANSLATION"))
-            if GoogleEngine.isSingleWord(text) {
+            if dictionary {
                 fields += [
                     ("query.display_language", to),
                     ("data_types", "BILINGUAL_DICTIONARY_FULL"),

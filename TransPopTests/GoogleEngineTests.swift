@@ -13,6 +13,11 @@ enum TranslatePaFixtures {
     {"translation":"chạy","bilingualDictionary":[{"pos":"động từ","entry":[{"word":"đâm xuyên qua","reverseTranslation":["run"],"score":6.109228e-05},{"word":"bay màu","reverseTranslation":["decolour","run"]}],"baseForm":"run","posEnum":2},{"pos":"danh từ","entry":[{"word":"lạch","reverseTranslation":["run"]}],"baseForm":"run","posEnum":1}],"detectedLanguages":{"srclangs":["en"]},"sourceLanguage":"en","sourceTransliteration":"rən","definitions":[{"pos":"động từ","entry":[{"gloss":"move at a speed faster than a walk, never having both or all the feet on the ground at the same time.","definitionId":"m_en_gbus0888500.013","example":"the dog ran across the road"}],"baseForm":"run","posEnum":2},{"pos":"danh từ","entry":[{"gloss":"an act or spell of running.","definitionId":"m_en_gbus0888500.088","example":"I usually go for a run in the morning"},{"gloss":"a journey accomplished or route taken by a vehicle, aircraft, or boat, especially on a regular basis.","definitionId":"m_en_gbus0888500.096"}],"baseForm":"run","posEnum":1}],"sourceExamples":{"example":[{"text":"the dog <b>ran</b> across the road","sourceType":3}]}}
     """#
 
+    /// Recorded on 2026-12-28.
+    static let phrase = #"""
+    {"translation":"đèn giao thông","bilingualDictionary":[{"pos":"danh từ","entry":[{"word":"đèn đường","reverseTranslation":["traffic light"]},{"word":"đèn giao thông","reverseTranslation":["traffic light"]}],"baseForm":"traffic light","posEnum":1}],"detectedLanguages":{"srclangs":["en"]},"sourceLanguage":"en","sourceTransliteration":"ˈtrafik ˌlīt","definitions":[{"pos":"danh từ","entry":[{"gloss":"a set of automatically operated colored lights, typically red, amber, and green, for controlling traffic at road junctions and crosswalks.","definitionId":"m_en_gbus1067560.007"}],"baseForm":"traffic light","posEnum":1}]}
+    """#
+
     static let wordWithoutDictionary = #"""
     {"translation":"qwzx","detectedLanguages":{"srclangs":["en"],"srclangsConfidences":[0.5547764],"extendedSrclangs":["en"]},"sourceLanguage":"en"}
     """#
@@ -55,8 +60,9 @@ struct TranslatePaEndpointTests {
                                         "data_types=TRANSLATION", "query.text=C%2B%2B%20%26%20Rust"])
     }
 
-    @Test func aWordAlsoAsksForDictionaryData() throws {
-        let request = TranslatePaEndpoint.makeRequest(text: "run", from: "en", to: "vi", timeout: 6, key: Self.key)
+    @Test func asksForDictionaryDataWhenWanted() throws {
+        let request = TranslatePaEndpoint.makeRequest(text: "traffic light", from: "en", to: "vi", timeout: 6, key: Self.key,
+                                                      dictionary: true)
         let fields = try fields(request)
         for field in ["data_types=TRANSLATION", "query.display_language=vi", "data_types=BILINGUAL_DICTIONARY_FULL",
                       "data_types=MONOLINGUAL_DEFINITIONS", "data_types=EXAMPLE_SENTENCES_SOURCE", "data_types=ROMANIZATION_SOURCE"] {
@@ -88,6 +94,21 @@ struct TranslatePaEndpointTests {
         #expect(word.definitions.count == 3)
         #expect(word.definitions[0].example == "the dog ran across the road")
         #expect(word.definitions[2].example == nil)
+    }
+
+    @Test func readsDictionaryDataForAPhrase() async throws {
+        let translation = try await endpoint(TranslatePaFixtures.phrase).translate("traffic light", from: "en", to: "vi")
+        let word = try #require(translation.word)
+        #expect(word.source == "traffic light")
+        #expect(word.phonetic == "ˈtrafik ˌlīt")
+        #expect(word.alternatives.map(\.term) == ["đèn đường", "đèn giao thông"])
+        #expect(word.definitions.count == 1)
+    }
+
+    /// A Japanese sentence comes with its romanization only: nothing for a dictionary view.
+    @Test func romanizationAloneIsNoDictionary() async throws {
+        let body = #"{"translation":"Hôm nay thời tiết đẹp.","sourceLanguage":"ja","sourceTransliteration":"Kyō wa tenki ga īdesu."}"#
+        #expect(try await endpoint(body).translate("今日は天気がいいです。", from: "ja", to: "vi").word == nil)
     }
 
     @Test func wordWithoutDictionaryDataHasNoWordInfo() async throws {
@@ -161,6 +182,7 @@ final class StubEndpoint: GoogleEndpoint {
     private let phoneticAnswer: String?
     private(set) var calls: [String] = []
     private(set) var phoneticCalls: [String] = []
+    private(set) var dictionaryCalls: [Bool] = []
 
     init(_ kind: GoogleEndpointKind, phonetic: String? = nil, answer: @escaping (String) throws -> Translation) {
         self.kind = kind
@@ -168,8 +190,9 @@ final class StubEndpoint: GoogleEndpoint {
         self.answer = answer
     }
 
-    func translate(_ text: String, from: String, to: String) async throws -> Translation {
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation {
         calls.append(text)
+        dictionaryCalls.append(dictionary)
         return try answer(text)
     }
 
@@ -192,7 +215,7 @@ struct GoogleEngineTests {
     private func answering(_ kind: GoogleEndpointKind, phonetic: String? = nil) -> StubEndpoint {
         StubEndpoint(kind, phonetic: phonetic) { text in
             Translation(text: "\(kind.rawValue): \(text)", detectedSource: "en",
-                        word: GoogleEngine.isSingleWord(text) ? Self.word : nil)
+                        word: Self.word)
         }
     }
 
@@ -311,6 +334,24 @@ struct GoogleEngineTests {
         _ = try await engine(translatePa, answering(.gtx)).translate("run", from: "en", to: "vi")
         #expect(translatePa.calls == ["run"])
         #expect(translatePa.phoneticCalls.isEmpty)
+    }
+
+    /// Phrases stay at one request, capitalized or not (plan 17).
+    @Test func capitalizedPhraseNeedsOnlyOneRequest() async throws {
+        let translatePa = answering(.translatePa, phonetic: "ˈtrafik ˌlīt")
+        let translation = try await engine(translatePa, answering(.gtx)).translate("Traffic light", from: "en", to: "vi")
+        #expect(translation.word != nil)
+        #expect(translatePa.calls == ["Traffic light"])
+        #expect(translatePa.phoneticCalls.isEmpty)
+    }
+
+    @Test func bothEndpointsAreAskedForTheDictionaryOnlyWhenWanted() async throws {
+        for dictionary in [true, false] {
+            let refused = failing(TranslationError.rateLimited), gtx = answering(.gtx)
+            _ = try await engine(refused, gtx).translate("hello world", from: "en", to: "vi", dictionary: dictionary)
+            #expect(refused.dictionaryCalls == [dictionary])
+            #expect(gtx.dictionaryCalls == [dictionary])
+        }
     }
 
     @Test func dictionaryGoesThroughTheSameEndpoints() async throws {

@@ -102,7 +102,7 @@ struct SettingsView: View {
                     }
                 } label: {
                     Text("Dictionary engine")
-                    Text("Used for single words.")
+                    Text("For words and phrases it has an entry for. With the Apple engine, single words only.")
                 }
                 Toggle(isOn: Binding(get: { preferences.fallbackEnabled }, set: settings.setFallbackEnabled)) {
                     Text("Use the other translation engine when one fails")

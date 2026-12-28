@@ -102,7 +102,7 @@ final class PopupController {
         }
     }
 
-    /// True when the popup shows a single-word result that has dictionary data.
+    /// True when the popup shows a translation that has dictionary data.
     var canToggleDictionary: Bool { panel.isVisible && state.word != nil }
 
     init() {
@@ -141,6 +141,20 @@ final class PopupController {
         apply(state, protection: protection)
     }
 
+    /// Adds dictionary data that arrived after its translation was shown (Apple's translation doesn't
+    /// wait for it): the Dictionary button appears at the right end of the row, and the text keeps its
+    /// selection and scroll position. Nothing happens when the popup shows something else by then.
+    func addDictionary(_ word: WordInfo, to translation: Translation) {
+        guard panel.isVisible, case .result(var shown) = state, shown == translation else { return }
+        shown.word = word
+        state = .result(shown)
+        let selection = content.textView.selectedRange()
+        let scrollOffset = content.scrollOffset
+        layout()
+        content.textView.setSelectedRange(selection)
+        content.scrollOffset = scrollOffset
+    }
+
     /// Keeps the page on screen for Back; what is shown next (`update`) takes its place. That has no
     /// Replace: it comes from the popup's text, not from the selection in the app.
     /// - Parameter action: Highlighted in the page's list when it is shown again (read text).
@@ -169,7 +183,7 @@ final class PopupController {
         content.scrollOffset = page.scrollOffset
     }
 
-    /// Expands or collapses the dictionary view of a single-word result.
+    /// Expands or collapses the dictionary view of a translation.
     func toggleDictionary() {
         guard canToggleDictionary else { return }
         isDictionaryExpanded.toggle()

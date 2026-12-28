@@ -1,6 +1,6 @@
 # TransPop
 
-macOS menu bar app: select text, press ⌥D, a popup shows the translation (dictionary view for single words). Swift 6, AppKit + SwiftUI, macOS 26+.
+macOS menu bar app: select text, press ⌥D, a popup shows the translation (dictionary view when Google has data for it). Swift 6, AppKit + SwiftUI, macOS 26+.
 
 ## DESIGN.md
 

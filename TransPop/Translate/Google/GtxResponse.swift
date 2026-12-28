@@ -4,11 +4,10 @@ import Foundation
 nonisolated struct GtxResponse: Decodable {
     struct Sentence: Decodable {
         let trans: String?
-        let orig: String?
         let srcTranslit: String?
 
         enum CodingKeys: String, CodingKey {
-            case trans, orig
+            case trans
             case srcTranslit = "src_translit"
         }
     }
@@ -64,28 +63,24 @@ nonisolated struct GtxResponse: Decodable {
         }
 
         var translation = Translation(text: text, detectedSource: response.src, word: nil)
-        if GoogleEngine.isSingleWord(query) {
-            let source = sentences.compactMap(\.orig).first?.trimmingCharacters(in: .whitespacesAndNewlines)
-                ?? query.trimmingCharacters(in: .whitespacesAndNewlines)
-            let word = WordInfo(
-                source: source,
-                phonetic: sentences.compactMap(\.srcTranslit).first { !$0.isEmpty },
-                alternatives: (response.dict ?? []).flatMap { group in
-                    (group.entry ?? []).compactMap { entry in
-                        guard let term = entry.word, !term.isEmpty else { return nil }
-                        return WordInfo.Alternative(term: term, partOfSpeech: group.pos ?? "",
-                                                    backTranslations: entry.reverseTranslation ?? [])
-                    }
-                },
-                definitions: (response.definitions ?? []).flatMap { group in
-                    (group.entry ?? []).compactMap { entry in
-                        guard let gloss = entry.gloss, !gloss.isEmpty else { return nil }
-                        return WordInfo.Definition(partOfSpeech: group.pos ?? "", gloss: gloss, example: entry.example)
-                    }
+        let word = WordInfo(
+            source: query.trimmingCharacters(in: .whitespacesAndNewlines),
+            phonetic: sentences.compactMap(\.srcTranslit).first { !$0.isEmpty },
+            alternatives: (response.dict ?? []).flatMap { group in
+                (group.entry ?? []).compactMap { entry in
+                    guard let term = entry.word, !term.isEmpty else { return nil }
+                    return WordInfo.Alternative(term: term, partOfSpeech: group.pos ?? "",
+                                                backTranslations: entry.reverseTranslation ?? [])
                 }
-            )
-            translation.word = word.isEmpty ? nil : word
-        }
+            },
+            definitions: (response.definitions ?? []).flatMap { group in
+                (group.entry ?? []).compactMap { entry in
+                    guard let gloss = entry.gloss, !gloss.isEmpty else { return nil }
+                    return WordInfo.Definition(partOfSpeech: group.pos ?? "", gloss: gloss, example: entry.example)
+                }
+            }
+        )
+        translation.word = word.isEmpty ? nil : word
         return translation
     }
 

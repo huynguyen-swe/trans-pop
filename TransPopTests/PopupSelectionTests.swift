@@ -36,6 +36,44 @@ struct PopupSelectionTests {
                          characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)!
     }
 
+    // MARK: - A dictionary that arrives later (plan 17)
+
+    private var addedWord: WordInfo {
+        WordInfo(source: "traffic light", phonetic: nil, alternatives: [.init(term: "đèn đường", partOfSpeech: "danh từ", backTranslations: [])],
+                 definitions: [])
+    }
+
+    @Test func aLateDictionaryAddsItsButtonAndKeepsTheSelection() {
+        let translation = Translation(text: "đèn giao thông", detectedSource: "en", word: nil)
+        let popup = open(.result(translation))
+        defer { popup.close() }
+        popup.debugSelect("giao thông")
+        let height = popup.debugFrame.height
+        #expect(!popup.canToggleDictionary)
+
+        popup.addDictionary(addedWord, to: translation)
+        #expect(popup.canToggleDictionary)
+        #expect(!popup.debugIsDictionaryExpanded)
+        #expect(popup.selection?.text == "giao thông")
+        #expect(popup.debugFrame.height == height)
+    }
+
+    @Test func aLateDictionaryIsDroppedWhenThePopupMovedOn() {
+        let translation = Translation(text: "đèn giao thông", detectedSource: "en", word: nil)
+        let popup = open(.result(translation))
+        popup.update(.loading)
+        popup.addDictionary(addedWord, to: translation)
+        #expect(popup.debugState?.word == nil)
+
+        popup.update(.result(Translation(text: "khác", detectedSource: "en", word: nil)))
+        popup.addDictionary(addedWord, to: translation)
+        #expect(!popup.canToggleDictionary)
+
+        popup.close()
+        popup.addDictionary(addedWord, to: translation)
+        #expect(!popup.isVisible)
+    }
+
     // MARK: - What counts as selected
 
     @Test func readsTheSelectionOfEachPageWithContent() {
