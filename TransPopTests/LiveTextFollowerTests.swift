@@ -83,13 +83,23 @@ struct LiveTextFollowerTests {
         ), display: { display }, lingering: lingering)
     }
 
-    /// Feeds each read for two frames, 1/3 s apart on the clock of the frames.
-    private func feed(_ reads: [[String]], to follower: LiveTextFollower, from start: Int = 0) {
-        let begin = ContinuousClock.now
-        for (index, read) in reads.flatMap({ [$0, $0] }).enumerated() {
-            follower.observe(read.map { TextRecognizer.Line(text: $0, height: 0.3) }, areaHeight: 100,
-                             at: begin + .milliseconds((start + index) * 333))
+    /// The frames' own clock, 1/3 s a frame, however long the test really takes.
+    private final class FrameClock {
+        private var next = ContinuousClock.now
+        func tick() -> ContinuousClock.Instant {
+            defer { next += .milliseconds(333) }
+            return next
         }
+    }
+    private let clock = FrameClock()
+
+    /// Feeds each read for two frames. The last one isn't left standing still: that is timed with the
+    /// real clock, so on a busy machine it would end the sentence as a pause.
+    private func feed(_ reads: [[String]], to follower: LiveTextFollower) {
+        for read in reads.flatMap({ [$0, $0] }) {
+            follower.observe(read.map { TextRecognizer.Line(text: $0, height: 0.3) }, areaHeight: 100, at: clock.tick())
+        }
+        follower.frameArrived()
     }
 
     @Test func anOrdinarySubtitleReplacesTheLast() async {
@@ -120,13 +130,13 @@ struct LiveTextFollowerTests {
         #expect(drafts == ["one two three four"])
         #expect(follower.content.entries.map(\.text) == ["ONE TWO"]) // the last two words are held back
         // Fewer than four new words: nothing new.
-        feed([["one two three four five six"]], to: follower, from: 6)
+        feed([["one two three four five six"]], to: follower)
         await follower.waitUntilDone()
         #expect(drafts.count == 1)
-        feed([["one two three four five six seven eight"]], to: follower, from: 8)
+        feed([["one two three four five six seven eight"]], to: follower)
         await follower.waitUntilDone()
         #expect(follower.content.entries.map(\.text) == ["ONE TWO THREE FOUR FIVE SIX"])
-        feed([["one two three four five six seven eight nine."]], to: follower, from: 10)
+        feed([["one two three four five six seven eight nine."]], to: follower)
         await follower.waitUntilDone()
         #expect(follower.content.entries.map(\.text) == ["ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE."])
     }
