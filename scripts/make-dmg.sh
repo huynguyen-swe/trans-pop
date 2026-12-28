@@ -39,6 +39,18 @@ xcodebuild -project "$ROOT/TransPop.xcodeproj" -scheme TransPop -configuration R
   -derivedDataPath "$DERIVED" build -quiet \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
 
+# The linker leaves debugging entries in the executable: the full path of every source and object
+# file, so the maintainer's user name and folders. Take them out before signing. Function names stay,
+# and the full symbols are kept next to the app (TransPop.app.dSYM) to read crash reports with.
+strip -S "$APP/Contents/MacOS/TransPop"
+# grep answers 1 when it finds nothing; any other failure stops the script instead of passing for clean.
+LEAKS="$(LC_ALL=C grep -rlaF -e "/Users/" -e "$HOME" -e "$ROOT" "$APP" || [[ $? == 1 ]])"
+if [[ -n "$LEAKS" ]]; then
+  echo "error: paths on this Mac are still in the app; refusing to package it:" >&2
+  echo "$LEAKS" >&2
+  exit 1
+fi
+
 echo "Signing with \"$IDENTITY\"…"
 codesign --force --sign "$CERTIFICATE_SHA1" --options runtime --timestamp=none "$APP"
 codesign --verify --strict "$APP"
