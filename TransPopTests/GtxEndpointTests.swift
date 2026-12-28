@@ -49,6 +49,11 @@ enum GtxFixtures {
     {"sentences": [{"trans": "chạy", "orig": "run", "backend": 10}, {"src_translit": "rən"}], "dict": [{"pos": "động từ", "terms": ["đâm xuyên qua", "kinh doanh"], "entry": [{"word": "đâm xuyên qua", "reverse_translation": ["run"], "score": 6.109228e-05}, {"word": "bay màu", "reverse_translation": ["decolour", "run"]}], "base_form": "run", "pos_enum": 2}, {"pos": "danh từ", "terms": ["lạch"], "entry": [{"word": "lạch", "reverse_translation": ["run"]}], "base_form": "run", "pos_enum": 1}], "src": "en", "confidence": 1.0, "definitions": [{"pos": "động từ", "entry": [{"gloss": "move at a speed faster than a walk, never having both or all the feet on the ground at the same time.", "example": "the dog ran across the road"}]}, {"pos": "danh từ", "entry": [{"gloss": "an act or spell of running.", "example": "I usually go for a run in the morning"}, {"gloss": "a journey accomplished or route taken by a vehicle, aircraft, or boat, especially on a regular basis."}]}]}
     """#
 
+    /// Recorded on 2026-12-28.
+    static let phrase = #"""
+    {"sentences":[{"trans":"đèn giao thông","orig":"traffic light","backend":3},{"src_translit":"ˈtrafik ˌlīt"}],"dict":[{"pos":"danh từ","terms":["đèn đường","đèn giao thông"],"entry":[{"word":"đèn đường","reverse_translation":["traffic light"]},{"word":"đèn giao thông","reverse_translation":["traffic light"]}],"base_form":"traffic light","pos_enum":1}],"src":"en","confidence":1.0,"definitions":[{"pos":"danh từ","entry":[{"gloss":"a set of automatically operated colored lights, typically red, amber, and green, for controlling traffic at road junctions and crosswalks.","definition_id":"m_en_gbus1067560.007"}],"base_form":"traffic light","pos_enum":1}]}
+    """#
+
     static let wordWithoutDictionary = #"""
     {"sentences":[{"trans":"Xin chào","orig":"hello","backend":10},{"src_translit":""}],"src":"en"}
     """#
@@ -78,8 +83,8 @@ struct GtxEndpointTests {
         #expect(!query.contains(URLQueryItem(name: "dt", value: "bd")))
     }
 
-    @Test func singleWordAlsoRequestsDictionaryData() throws {
-        let request = GtxEndpoint.makeRequest(text: "run", from: "en", to: "vi", timeout: 6)
+    @Test func requestsDictionaryDataWhenAsked() throws {
+        let request = GtxEndpoint.makeRequest(text: "traffic light", from: "en", to: "vi", timeout: 6, dictionary: true)
         let url = try #require(request.url)
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         for dt in ["t", "bd", "md", "ex", "rm"] {
@@ -124,6 +129,22 @@ struct GtxEndpointTests {
         #expect(word.definitions.count == 3)
         #expect(word.definitions[0].example == "the dog ran across the road")
         #expect(word.definitions[2].example == nil)
+    }
+
+    @Test func parsesDictionaryDataForAPhrase() async throws {
+        let translation = try await GtxEndpoint(client: StubHTTPClient(body: GtxFixtures.phrase))
+            .translate(" traffic light\n", from: "en", to: "vi")
+        let word = try #require(translation.word)
+        #expect(word.source == "traffic light")
+        #expect(word.phonetic == "ˈtrafik ˌlīt")
+        #expect(word.alternatives.map(\.term) == ["đèn đường", "đèn giao thông"])
+    }
+
+    /// A Japanese sentence comes with its romanization only: nothing for a dictionary view.
+    @Test func romanizationAloneIsNoDictionary() async throws {
+        let body = #"{"sentences":[{"trans":"Hôm nay thời tiết đẹp.","orig":"今日は天気がいいです。"},{"src_translit":"Kyō wa tenki ga īdesu."}],"src":"ja"}"#
+        let translation = try await GtxEndpoint(client: StubHTTPClient(body: body)).translate("今日は天気がいいです。", from: "ja", to: "vi")
+        #expect(translation.word == nil)
     }
 
     @Test func wordWithoutDictionaryDataHasNoWordInfo() async throws {

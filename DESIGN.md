@@ -220,7 +220,7 @@ The app has three pieces of UI: the **popup**, a small **Settings window**, and 
 
 Mockups: https://claude.ai/artifact/JjkLLySJfEVjkPnyrNYnLX (popup in context, Settings window, Settings reverse-direction states, Settings engine availability states, popup states in light and dark, single-word dictionary view, drawing a screen area, screen-area popup states, menu bar menu with permission items, the ⌥E action menu, fix grammar and polish popup states, grammar menu and Settings; the reverse-direction board is marked as removed).
 
-**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, for a single word with dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.) The one popup that shows original text is "Select text in screen area" (see "6. Translate a screen area"): text read from the screen can't be copied any other way, and seeing it shows recognition mistakes; its results add **‹ Back ⌫**, as do results of text selected in the popup (below).
+**Popup: translated text only.** No original text, no language label. Under the translation, one small row of text buttons: **Copy ⌘C** (copies the translation and closes the popup; ⌘C copies without closing) and, when there is dictionary data, "Dictionary ⌄" on the right. Results reached from the ⌥E action menu add **Replace ⌘R** to the row (see "7. Action menu" and "9. Replace"); ⌥D and ⌥⇧D are for reading and have no Replace. (Copy added 2026-12-02; before, the popup had no buttons but the dictionary link.) The one popup that shows original text is "Select text in screen area" (see "6. Translate a screen area"): text read from the screen can't be copied any other way, and seeing it shows recognition mistakes; its results add **‹ Back ⌫**, as do results of text selected in the popup (below).
 
 | State | Content |
 |---|---|
@@ -247,9 +247,9 @@ If the fallback engine was used, the popup looks the same; it is not announced. 
 - Cost, measured 2026-12-27 (Debug build, against the same loop without keeping pages): about 4 KB for a word with its dictionary, 21 KB for a translation of 20,000 characters, 19 KB for a rewrite of 2,700 characters with its changes; no limit on the number of steps. Back takes 2–7 ms, the same as showing a page; reading the selection about 0.01 ms.
 - Check with `--selftest-popup-selection`.
 
-**Dictionary view (one word only).** Inspired by Google Translate's "Xem từ điển", trimmed down.
+**Dictionary view.** Inspired by Google Translate's "Xem từ điển", trimmed down.
 
-- Shown only when the selection is a single word and the response contains `dict` or `definitions`.
+- Offered whenever Google's answer contains other translations or definitions: for words, many compound words ("traffic light", "máy tính") and a few set phrases ("good morning"), not for ordinary sentences. TransPop doesn't decide from the text itself (plan 17, 2026-12-28; until then only text without a space could have it). With Apple as the engine, only single words have it (see "Dictionary data").
 - Open: click "Dictionary", or press the hotkey again while the popup is open with nothing selected in it. Close: "Show less", `Esc` closes the whole popup.
 - The toggle never moves: when expanded, "Show less ⌃" sits exactly where "Dictionary ⌄" was (directly under the translation), so the same click opens and closes.
 - The same panel grows in place from its top-left corner: width 320 → 400 pt; scrolls past ~60% of the screen height.
@@ -292,7 +292,7 @@ Visual rules:
 | Translation | Translate from | Searchable list: Detect language (default) + 33 languages |
 | | Translate into | Searchable list: Vietnamese (default) + the same 33 languages (no "Detect language") |
 | Engines | Translation engine | Pop-up: **Google** (default) / **Apple**; Apple listed only per "Engines" availability rules |
-| | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later). Used for single words |
+| | Dictionary engine | Pop-up: **Google** (only option for now; more can be added later) |
 | | Use the other translation engine when one fails | Toggle, on (two-way fallback, see "Engines"). Subtitle: "One-off translations only, e.g. when Google is rate-limited or you are offline. Live translation, Fix grammar and Polish never switch engines." |
 | | Grammar engine | Pop-up: **Apple Intelligence** (default, with its status) / **Custom LLM** (API URL, API key, Model, Test); see "8. Fix grammar and polish" |
 | Live translation | Engine | Pop-up: **Same as Translation engine** (the same engine choice, Apple or Google, without its fallback) / **Google** / **Apple (on this Mac)** (default since 2026-12-13: a film is one request per subtitle line, and Apple sends none). Live translation never falls back to the other engine (plan 13, decided 2026-12-21). Apple can't be picked ("needs download" / "not available") when its languages for From → Into aren't installed; if it is the choice then, the subtitle says "Apple can't translate ‹from› → ‹into› on this Mac yet. Live translation asks what to do when it starts." Otherwise the subtitle is "Apple translates on this Mac; Google gets one request per subtitle line, and several per sentence of automatic captions." Whenever live translation will ask Google (chosen, or the Translation engine being Google), a yellow warning replaces that subtitle: "⚠ Live translation asks Google for every new subtitle line, and several times per sentence of automatic captions, so Google may limit TransPop for a while during a long video. Apple has no limit." (system yellow in dark mode, a darker yellow in light mode for contrast). See "12. Live translation" |
@@ -362,7 +362,7 @@ protocol Translator {
 struct Translation {
     var text: String
     var detectedSource: String?
-    var word: WordInfo?                 // single-word lookups only
+    var word: WordInfo?                 // when asked for, and there is some
 }
 
 struct WordInfo {
@@ -401,7 +401,10 @@ Two independent choices in Settings:
 - Fallback use is not announced in the popup.
 - Text the sensitive text check flagged never falls back (see "11. Sensitive text").
 
-**Dictionary data** comes from the dictionary engine regardless of the translation engine. For a single word with Apple as the translation engine, the Google dictionary request (`GoogleEngine.dictionary(for:)`, `translate-pa` then gtx) runs in parallel with the Apple translation; the popup shows Apple's translation on top and Google's dictionary below. If the dictionary request fails, the popup has no "Dictionary" button. Sentences never contact the dictionary engine.
+**Dictionary data** comes from the dictionary engine (Google) regardless of the translation engine (plan 17, decided 2026-12-28):
+- **Google:** every translation asks for it in the same request, whatever the text. Measured (curl, 13 to 4,500 characters, both endpoints): no slower beyond the noise between requests, the same translation, about 1 KB more for a text that has some. A capitalized single word costs one more small request for its phonetics (below); a phrase never does.
+- **Apple:** a single word (`GoogleEngine.isSingleWord`) asks Google in a request of its own, in parallel with the translation. The popup shows Apple's translation as soon as it is ready (`TranslationService.translate(onTranslation:)`); the Dictionary button is added when the data arrives (`PopupController.addDictionary`), and the text keeps its selection and scroll position. Before, the popup waited for both, up to the request's 6 s timeout on a bad connection. If the request fails, there is no button. Longer text asks nothing: most of it has no dictionary data, and it would leave the Mac only for that. So "traffic light" has a dictionary with Google and none with Apple.
+- Live translation, flagged text and text long enough to be sent in pieces never ask.
 
 Later: official Google Cloud Translation API, or an LLM.
 
@@ -609,7 +612,7 @@ Made for video subtitles (plan 10, `plans/live-area-translation.md`, 2026-12-13)
 - Stitching costs ~0.9 ms a frame (debug build), next to 110–150 ms for reading it.
 - What decides the box's content is `LiveTextFollower` (no window, unit tested); `LiveAreaSession` owns the windows and the capture.
 
-**Translation**: `TextPreprocessor` → `TranslationService` with `AppSettings.livePreferences` (Settings → Live translation → Engine) and the cache (subtitles repeat). Single words don't ask for dictionary data. With the sensitive text check on, flagged text goes the "Hide it and send" way without asking (nobody watches a prompt during a video; decided 2026-12-13): the flagged parts are replaced by placeholders, the rest is translated by the live engine alone (no cache, no fallback, `translateFlagged`) and the parts are put back. If the engine drops or repeats a placeholder, the box shows the original instead. With Apple (nothing leaves the Mac) the text isn't hidden, only kept out of the cache; text that is nothing but flagged parts isn't sent and the box hides. The check takes ~30 µs a line and runs once per new text, so it costs no speed. Errors show in gray in the box; the run goes on. With "Detect language", a line whose language Apple can't translate here says which: "Apple can't translate Greek → Vietnamese on this Mac." (no buttons in the box during a run; decided 2026-12-21). Nothing is sent and nothing downloads.
+**Translation**: `TextPreprocessor` → `TranslationService` with `AppSettings.livePreferences` (Settings → Live translation → Engine) and the cache (subtitles repeat). Dictionary data isn't asked for. With the sensitive text check on, flagged text goes the "Hide it and send" way without asking (nobody watches a prompt during a video; decided 2026-12-13): the flagged parts are replaced by placeholders, the rest is translated by the live engine alone (no cache, no fallback, `translateFlagged`) and the parts are put back. If the engine drops or repeats a placeholder, the box shows the original instead. With Apple (nothing leaves the Mac) the text isn't hidden, only kept out of the cache; text that is nothing but flagged parts isn't sent and the box hides. The check takes ~30 µs a line and runs once per new text, so it costs no speed. Errors show in gray in the box; the run goes on. With "Detect language", a line whose language Apple can't translate here says which: "Apple can't translate Greek → Vietnamese on this Mac." (no buttons in the box during a run; decided 2026-12-21). Nothing is sent and nothing downloads.
 
 **Engine check before drawing** (plan 13, `LiveReadiness`, decided 2026-12-21). Live translation never switches engines on its own: when the live engine is Apple, the start checks Apple's status for From → Into (for "Detect language", whether any installed pair translates into "Translate into"); ~12 ms, remembered for the session, and an answer other than installed is checked again, since the user may have added the languages since. Ready → the overlay at once, as before. Otherwise TransPop's popup at the pointer (not a macOS alert, which would take the focus from the video's app), `LiveEnginePromptView`: an orange warning, "Apple can't translate Japanese → Vietnamese on this Mac yet." (or "Apple can't translate Khmer → Vietnamese." when Apple doesn't translate the pair), what each choice does, and **Get Languages…** (only when Apple supports the pair: opens System Settings → Translation Languages; TransPop never downloads them, and the next start checks again), **Use Google This Time** (this run only, not remembered), **Cancel**. The buttons stack full width when they don't fit one row (`ViewThatFits`), as in macOS alerts with three buttons. This replaced plan 10's silent switch to the Translation engine.
 
@@ -670,7 +673,7 @@ params.client=gtx&query.source_language=auto&query.target_language=vi&data_types
 
 - **Method:** the extension sends a GET with the text and the key in the URL. A form POST gets 400; a POST with `X-HTTP-Method-Override: GET` (how Google APIs take a GET whose URL would be too long) works, so the text stays out of the URL as with gtx (tested with 4,500 characters) and the key goes in a header. Values are percent-encoded like gtx's `q` (`GoogleHTTP.formEncode`).
 - **Answer:** keyed JSON (the extension asks for `application/json+protobuf`; without that header the answer is `{"translation": "…", "sourceLanguage": "en", …}`).
-- **Words** add `query.display_language=<target>` (part-of-speech labels in the target language, as gtx's `hl`) and `data_types` `BILINGUAL_DICTIONARY_FULL`, `MONOLINGUAL_DEFINITIONS`, `EXAMPLE_SENTENCES_SOURCE` (without it the definitions have no examples) and `ROMANIZATION_SOURCE`, answered as `bilingualDictionary[].entry[].word/reverseTranslation`, `definitions[].entry[].gloss/example` and `sourceTransliteration`. For "run", "hello", "Floor", "Mercury" (en → vi), "bank" (en → ja) and "chạy" (vi → en) the dictionary data was the same as gtx's, entry for entry and in the same order. As with gtx, a capitalized word has no phonetics: the engine asks the same endpoint once more for the lowercase word with `ROMANIZATION_SOURCE` only.
+- **Dictionary data** (every translation except live translation, flagged text and text sent in pieces) adds `query.display_language=<target>` (part-of-speech labels in the target language, as gtx's `hl`) and `data_types` `BILINGUAL_DICTIONARY_FULL`, `MONOLINGUAL_DEFINITIONS`, `EXAMPLE_SENTENCES_SOURCE` (without it the definitions have no examples) and `ROMANIZATION_SOURCE`, answered as `bilingualDictionary[].entry[].word/reverseTranslation`, `definitions[].entry[].gloss/example` and `sourceTransliteration`. For "run", "hello", "Floor", "Mercury" (en → vi), "bank" (en → ja) and "chạy" (vi → en) the dictionary data was the same as gtx's, entry for entry and in the same order. As with gtx, a capitalized word has no phonetics: the engine asks the same endpoint once more for the lowercase word with `ROMANIZATION_SOURCE` only.
 - **Language codes** are gtx's (`zh-CN`, `zh-TW`, `iw`, `tl`, `no`, `auto` tested).
 - **Line breaks:** the endpoint sometimes turns a single line break after a sentence into a blank line ("1. Open the app.\n2. Press the key." comes back with "\n\n" between the items; gtx keeps "\n"). After the preprocessor, single breaks are left only before list items. When the translation has as many lines as the source, it gets the source's breaks back, as gtx gives them; otherwise it stays as it came.
 - **Fallback to gtx** (always on, not tied to the fallback switch, not shown in the popup; both endpoints are the one Google engine): HTTP 429, other HTTP errors, an unexpected answer, or a network error other than offline or timeout. Offline and timeout are not retried on gtx (it would wait and fail the same way). When gtx fails too, its error is shown (the last attempt), and the engine fallback to Apple applies as for any Google failure.
@@ -702,9 +705,9 @@ Send a browser-like `User-Agent` header.
 | `sl` | source language (`en` or `auto`) |
 | `tl` | target language (`vi` / `en`) |
 | `dt=t` | include translation |
-| `dt=bd` | other translations + back-translations (single-word queries only) |
-| `dt=md` | English definitions with one example each (single-word only) |
-| `dt=ex` | example sentences (single-word only) |
+| `dt=bd` | other translations + back-translations (only when dictionary data is asked for) |
+| `dt=md` | English definitions with one example each (same) |
+| `dt=ex` | example sentences (same) |
 | `dt=rm` | phonetics / transliteration (`sentences[].src_translit`) |
 | `hl` | UI language of the labels; TransPop sends the target language, so part-of-speech labels match it ("danh từ" for `vi`, "名詞" for `ja`) |
 | `dj=1` | return a keyed JSON object instead of nested arrays |
@@ -895,8 +898,8 @@ Each milestone ends in something runnable. M1–M4 is the MVP (select → hotkey
 - Status (2026-11-30): implemented (`AppSettings`, `SettingsView` + `ShortcutRecorderView`, `AppleTranslator`, `LanguageDetector`, `DirectionResolver`, `TranslationService`); 27 new unit tests. Settings layout checked with a debug snapshot (`--selftest-settings --snapshot <png>`); live check pending.
 
 **M7. Cache**
-- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text and the translation settings (From, Into, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
-- Not cached: failures, answers from the fallback engine (so the primary is tried again next time), single words whose dictionary data didn't arrive, and text the sensitive text check flagged (neither the text nor its result is kept).
+- In-memory LRU cache (50 entries) in `TranslationService`, keyed by the text, whether dictionary data was asked for, and the translation settings (From, Into, engines, fallback), which determine `sl`, `tl` and the engine. Cleared when the app quits.
+- Not cached: failures, answers from the fallback engine (so the primary is tried again next time), single words Apple translated whose dictionary data didn't arrive (its own request may have failed; a Google answer without any is kept), and text the sensitive text check flagged (neither the text nor its result is kept).
 - Done when: repeating a lookup returns instantly without a network request.
 - Status (2026-11-30): implemented (`TranslationCache`); 6 unit tests.
 

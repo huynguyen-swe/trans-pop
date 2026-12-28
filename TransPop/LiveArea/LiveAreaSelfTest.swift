@@ -102,7 +102,7 @@ enum LiveAreaSelfTest {
                     translation = Task {
                         let started = ContinuousClock.now
                         do {
-                            let outcome = try await service.translate(prepared, preferences: preferences)
+                            let outcome = try await service.translate(prepared, preferences: preferences, dictionary: false)
                             guard !Task.isCancelled else { return log("dropped late translation of: \(shown)") }
                             let time = ContinuousClock.now - started
                             translateTimes.append(time)

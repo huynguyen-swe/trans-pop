@@ -6,6 +6,9 @@ final class TranslationCache {
     struct Key: Hashable {
         var text: String
         var preferences: TranslationPreferences
+        /// Whether dictionary data was asked for: live translation doesn't ask, and its entries
+        /// must not answer a lookup that wants it.
+        var dictionary = true
     }
 
     let capacity: Int

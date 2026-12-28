@@ -5,7 +5,14 @@ protocol Translator {
     /// - Parameters:
     ///   - from: Source language code (e.g. "en"), or "auto" to detect.
     ///   - to: Target language code (e.g. "vi").
-    func translate(_ text: String, from: String, to: String) async throws -> Translation
+    ///   - dictionary: Whether to ask for dictionary data too, in the same request.
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation
+}
+
+extension Translator {
+    func translate(_ text: String, from: String, to: String) async throws -> Translation {
+        try await translate(text, from: from, to: to, dictionary: true)
+    }
 }
 
 nonisolated struct Translation: Equatable, Sendable {
@@ -13,7 +20,7 @@ nonisolated struct Translation: Equatable, Sendable {
     var text: String
     /// Source language detected by the backend, when it reports one.
     var detectedSource: String?
-    /// Dictionary data; only for single-word lookups that returned some.
+    /// Dictionary data, when it was asked for and there is some.
     var word: WordInfo?
 }
 
@@ -30,7 +37,7 @@ nonisolated struct WordInfo: Equatable, Sendable {
         var example: String?
     }
 
-    /// The looked-up word as the backend saw it.
+    /// The word or phrase looked up.
     var source: String
     var phonetic: String?
     var alternatives: [Alternative]

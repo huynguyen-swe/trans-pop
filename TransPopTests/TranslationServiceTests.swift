@@ -2,17 +2,20 @@ import Foundation
 import Testing
 @testable import TransPop
 
-/// Google stand-in: answers from a closure and records `(text, sl, tl)` of each call.
+/// Google stand-in: answers from a closure and records each call.
 final class StubGoogle: GoogleTranslating {
-    var calls: [(text: String, from: String, to: String)] = []
+    var calls: [(text: String, from: String, to: String, dictionary: Bool)] = []
+    /// Waited for before each answer, for a slow Google.
+    var delay: (() async -> Void)?
     var answer: (String, String, String) throws -> Translation
 
     init(answer: @escaping (String, String, String) throws -> Translation) {
         self.answer = answer
     }
 
-    func translate(_ text: String, from: String, to: String) async throws -> Translation {
-        calls.append((text, from, to))
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation {
+        calls.append((text, from, to, dictionary))
+        await delay?()
         return try answer(text, from, to)
     }
 }
@@ -83,6 +86,51 @@ struct TranslationServiceTests {
         #expect(outcome.translation.text == "apple(run)")
         #expect(outcome.translation.word == sampleWord)
         #expect(google.calls.count == 1)
+    }
+
+    /// Plan 17: the dictionary comes with every Google translation, in the same request.
+    @Test(arguments: ["run", "traffic light", "The walk is short, and the view from the pier is worth it."])
+    func googleAsksForTheDictionaryWithAnyText(_ text: String) async throws {
+        let google = googleAnswering(word: sampleWord)
+        let outcome = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector())
+            .translate(text, preferences: TranslationPreferences())
+        #expect(google.calls.map(\.dictionary) == [true])
+        #expect(outcome.translation.word == sampleWord)
+    }
+
+    @Test(arguments: [TranslationEngineKind.google, .apple])
+    func liveTranslationNeverAsksForTheDictionary(_ engine: TranslationEngineKind) async throws {
+        let google = googleAnswering()
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, engine: engine)
+        _ = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector())
+            .translate("run", preferences: preferences, dictionary: false) { _ in Issue.record("nothing to wait for") }
+        #expect(google.calls.map(\.dictionary) == (engine == .google ? [false] : []))
+    }
+
+    /// Apple's translation is handed over while Google still works on the dictionary.
+    @Test func appleTranslationDoesNotWaitForTheDictionary() async throws {
+        let google = googleAnswering(word: sampleWord)
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        google.delay = { for await _ in answers { break } }
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, engine: .apple)
+        var early: [Translation] = []
+        let outcome = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector())
+            .translate("run", preferences: preferences) { translation in
+                early.append(translation)
+                answer.yield() // Google answers only now: waiting for it first would never end.
+            }
+        #expect(early == [Translation(text: "apple(run)", detectedSource: "en", word: nil)])
+        #expect(outcome.translation.text == "apple(run)")
+        #expect(outcome.translation.word == sampleWord)
+    }
+
+    @Test func appleKeepsItsTranslationWhenTheDictionaryFails() async throws {
+        let google = StubGoogle { _, _, _ in throw TranslationError.offline }
+        let preferences = TranslationPreferences(source: .language(.english), target: .vietnamese, engine: .apple)
+        let outcome = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector())
+            .translate("run", preferences: preferences)
+        #expect(outcome.translation == Translation(text: "apple(run)", detectedSource: "en", word: nil))
+        #expect(!outcome.usedFallback)
     }
 
     @Test func appleSentencesNeverContactGoogle() async throws {

@@ -4,7 +4,7 @@ import Foundation
 /// `translate-pa` fails (see DESIGN.md → "Google `gtx` endpoint").
 ///
 /// The text goes in a form-encoded POST body, so long selections never hit URL length limits.
-/// Single words additionally request dictionary data in the same round trip.
+/// Dictionary data, when wanted, comes in the same round trip.
 struct GtxEndpoint: GoogleEndpoint {
     static let url = URL(string: "https://translate.google.com/translate_a/single")!
 
@@ -17,8 +17,9 @@ struct GtxEndpoint: GoogleEndpoint {
         self.timeout = timeout
     }
 
-    func translate(_ text: String, from: String, to: String) async throws -> Translation {
-        let data = try await GoogleHTTP.send(Self.makeRequest(text: text, from: from, to: to, timeout: timeout), with: client)
+    func translate(_ text: String, from: String, to: String, dictionary: Bool) async throws -> Translation {
+        let request = Self.makeRequest(text: text, from: from, to: to, timeout: timeout, dictionary: dictionary)
+        let data = try await GoogleHTTP.send(request, with: client)
         return try GtxResponse.parse(data, query: text)
     }
 
@@ -28,8 +29,11 @@ struct GtxEndpoint: GoogleEndpoint {
         return GtxResponse.phonetic(in: data)
     }
 
-    /// - Parameter phoneticOnly: Request only the transliteration (`dt=rm`), nothing else.
-    static func makeRequest(text: String, from: String, to: String, timeout: TimeInterval, phoneticOnly: Bool = false) -> URLRequest {
+    /// - Parameters:
+    ///   - dictionary: Ask for dictionary data too.
+    ///   - phoneticOnly: Request only the transliteration (`dt=rm`), nothing else.
+    static func makeRequest(text: String, from: String, to: String, timeout: TimeInterval,
+                            dictionary: Bool = false, phoneticOnly: Bool = false) -> URLRequest {
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         var items: [URLQueryItem] = [
             URLQueryItem(name: "client", value: "gtx"),
@@ -40,7 +44,7 @@ struct GtxEndpoint: GoogleEndpoint {
             URLQueryItem(name: "ie", value: "UTF-8"),
             URLQueryItem(name: "oe", value: "UTF-8"),
         ]
-        if !phoneticOnly, GoogleEngine.isSingleWord(text) {
+        if !phoneticOnly, dictionary {
             items += [
                 // Part-of-speech labels in the target language ("danh từ" when translating into
                 // Vietnamese), as Google Translate shows them; definitions stay in the source language.

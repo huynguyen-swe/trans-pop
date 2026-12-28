@@ -105,9 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { [service] in
                 do {
                     let started = ContinuousClock.now
-                    let outcome = try await service.translate(text, preferences: preferences)
+                    let outcome = try await service.translate(text, preferences: preferences) { translation in
+                        print("[selftest] shown before the dictionary, after \(Self.ms(.now - started)): \(translation.text)")
+                    }
                     let elapsed = (ContinuousClock.now - started).formatted(.units(allowed: [.milliseconds]))
-                    print("[selftest] \(outcome.engine.rawValue) in \(elapsed): \(text) → \(outcome.translation.text)")
+                    let word = outcome.translation.word.map { " (dictionary: \($0.alternatives.count) other translations, \($0.definitions.count) definitions)" }
+                    print("[selftest] \(outcome.engine.rawValue) in \(elapsed): \(text) → \(outcome.translation.text)\(word ?? " (no dictionary)")")
                 } catch {
                     print("[selftest] failed: \(error)")
                 }
@@ -944,8 +947,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.info("Translate selection triggered from \(source)")
         if source == "hotkey" {
             // Text selected in the popup comes first (also while its action menu or language list is open);
-            // else, with a word's popup open, the hotkey toggles its dictionary view. Selecting new text in an
-            // app means clicking there, which closes the popup first.
+            // else, when the popup's translation has a dictionary, the hotkey toggles it. Selecting new text in
+            // an app means clicking there, which closes the popup first.
             let isChoosing = popup.isShowingActionMenu || popup.isShowingLanguageList
             if let text = (isChoosing ? popupText : nil) ?? takePopupSelection() {
                 translate(text, preferences: settings.preferences)
@@ -1413,10 +1416,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let clock = ContinuousClock()
         let started = clock.now
         do {
-            let outcome = try await service.translate(text, preferences: preferences)
+            // Apple's translation of a word shows at once; its dictionary data is added when it arrives.
+            var shown: Translation?
+            let outcome = try await service.translate(text, preferences: preferences) { [weak self] translation in
+                shown = translation
+                self?.popup.update(.result(translation))
+                trace.add("  shown before the dictionary, after \(Self.ms(clock.now - started))")
+            }
             try Task.checkCancellation()
             let translation = outcome.translation
-            popup.update(.result(translation))
+            if let shown {
+                if let word = translation.word { popup.addDictionary(word, to: shown) }
+            } else {
+                popup.update(.result(translation))
+            }
             let engine = outcome.engine.rawValue + (outcome.usedFallback ? " (fallback)" : "")
             trace.add("→ \(engine) [\(translation.detectedSource ?? "?")] \(translation.text)\(translation.word == nil ? "" : " + dictionary")")
             trace.add("  translate \(Self.ms(clock.now - started))")

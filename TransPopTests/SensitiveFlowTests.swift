@@ -191,7 +191,7 @@ struct FlaggedTranslationTests {
         _ = try await service.translateFlagged("hello there", engine: .google, preferences: english)
         _ = try await service.translateFlagged("hello there", engine: .google, preferences: english)
         #expect(google.calls.count == 2)
-        #expect(cache.value(for: TranslationCache.Key(text: "hello there", preferences: english)) == nil)
+        #expect(cache.count == 0)
     }
 
     @Test func flaggedGoogleWordsHaveNoDictionary() async throws {
@@ -199,6 +199,7 @@ struct FlaggedTranslationTests {
         let google = StubGoogle { _, _, _ in Translation(text: "chạy", word: word) }
         let outcome = try await TranslationService(google: google, apple: StubApple(), detector: StubDetector())
             .translateFlagged("run", engine: .google, preferences: english)
+        #expect(google.calls.map(\.dictionary) == [false]) // not even asked for
         #expect(outcome.translation.word == nil)
     }
 

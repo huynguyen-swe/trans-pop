@@ -58,12 +58,28 @@ struct TranslationServiceCacheTests {
         #expect(!second.usedFallback)
     }
 
-    @Test func wordsWithoutDictionaryDataAreNotCached() async throws {
+    /// Google's one answer says there is no dictionary data; with Apple, its own request may have failed.
+    @Test func wordsWithoutDictionaryDataAreCachedOnlyFromGoogle() async throws {
         let google = StubGoogle { text, _, _ in Translation(text: "google(\(text))", detectedSource: "en", word: nil) }
         let service = TranslationService(google: google, apple: StubApple(), detector: StubDetector())
         _ = try await service.translate("run", preferences: TranslationPreferences())
         _ = try await service.translate("run", preferences: TranslationPreferences())
-        #expect(google.calls.count == 2)
+        #expect(google.calls.count == 1)
+
+        let apple = TranslationPreferences(source: .language(.english), target: .vietnamese, engine: .apple)
+        _ = try await service.translate("run", preferences: apple)
+        _ = try await service.translate("run", preferences: apple)
+        #expect(google.calls.count == 3)
+    }
+
+    /// What live translation cached (no dictionary asked for) doesn't answer ⌥D on the same text.
+    @Test func aTranslationWithoutTheDictionaryIsAnotherEntry() async throws {
+        let google = StubGoogle { text, _, _ in Translation(text: "google(\(text))", detectedSource: "en", word: nil) }
+        let service = TranslationService(google: google, apple: StubApple(), detector: StubDetector())
+        for dictionary in [false, true, false, true] {
+            _ = try await service.translate("traffic light", preferences: TranslationPreferences(), dictionary: dictionary)
+        }
+        #expect(google.calls.map(\.dictionary) == [false, true])
     }
 
     @Test func failuresAreNotCached() async throws {

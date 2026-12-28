@@ -53,7 +53,7 @@ enum PopupState: Equatable {
         }
     }
 
-    /// Dictionary data, when this is a single-word result that has some.
+    /// Dictionary data, when this is a translation that has some.
     var word: WordInfo? {
         if case .result(let translation) = self { return translation.word }
         return nil
@@ -78,7 +78,7 @@ struct PopupLink {
 
 /// Material background with rounded corners and a hairline border. Two layouts:
 /// - collapsed: a selectable, non-editable text view (scrolls once taller than allowed), plus a
-///   "Dictionary" button under it for single words with dictionary data;
+///   "Dictionary" button under it when it has dictionary data;
 /// - expanded: the SwiftUI dictionary view.
 final class PopupContentView: NSView {
     static let maxWidth: CGFloat = 320

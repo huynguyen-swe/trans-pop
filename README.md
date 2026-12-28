@@ -4,7 +4,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 - Text you can't select (images, videos, scanned PDFs): press **⌥⇧D** and drag a box around it. The text is read on the Mac with Vision. To copy that text, fix or polish it, use **⌥E ⇧S** (Select text in screen area): the popup shows the text it read with Copy, Translate, Fix grammar and Polish.
 - **Live translation of a screen area**, made for video subtitles, automatic captions included: draw an area once (menu → Live translate screen area…), and every new text in it is read and translated in a box over it, until you stop it.
-- Popup shows the translation and a **Copy** button; for a single word, a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions).
+- Popup shows the translation and a **Copy** button; for words and many compound words ("traffic light"), a **Dictionary** button expands it into a dictionary view (phonetics, pronunciation, other translations, definitions). With the Apple engine, single words only.
 - Two translation engines, **Google** (default) and **Apple** (Translation framework), with automatic fallback to the other one when the first fails (live translation never switches by itself).
 - **Sensitive text stays on your Mac.** Before anything goes to Google or your own LLM, TransPop checks the text on the Mac for API keys and tokens (39 services, from AWS and GitHub to Stripe and OpenAI), private keys, sign-in headers, database passwords, card numbers and passwords copied from a password manager. If it finds one, nothing is sent until you choose: translate on this Mac, hide it and send the rest (it's put back in the result), or send it anyway.
 - Translate from any of 33 languages (or detect the language) into any of them.
@@ -16,7 +16,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
   <tr>
     <td width="50%" valign="top" align="center">
       <img src="docs/images/dictionary-scene.png" width="420" alt="The word “take” is selected in a document window; the TransPop popup right under it shows the Vietnamese translation “lấy” with the dictionary expanded: phonetics, speaker button, other translations and definitions">
-      <br><sub>Select text, press <b>⌥D</b>: the translation right under the selection, with a dictionary for single words</sub>
+      <br><sub>Select text, press <b>⌥D</b>: the translation right under the selection, with a dictionary for words</sub>
     </td>
     <td width="50%" valign="top" align="center">
       <img src="docs/images/ocr-scene.png" width="420" alt="A paused video with a burned-in English subtitle; a box is dragged around the subtitle and the TransPop popup under it shows the Vietnamese translation">
@@ -117,7 +117,7 @@ Settings → Permissions shows both, each with a button that opens its pane.
 | Translate text inside the popup | Select it in the popup and press **⌥D**, e.g. an English definition in the dictionary view. **⌥E** opens the action menu for it. **⌫** (or ‹ Back) returns to where you were |
 | Put the result in place of the selection | **Replace** (⌘R) under a result reached from ⌥E (or from menu → Fix grammar / Polish) |
 | See what Polish changed | **Show changes** (Tab) |
-| Dictionary for a word | Click **Dictionary** in the popup, or press ⌥D again while it is open with nothing selected in it |
+| Dictionary for a word or compound word | Click **Dictionary** in the popup, or press ⌥D again while it is open with nothing selected in it |
 | Hear the pronunciation | Speaker button in the dictionary view |
 | Copy the translation | **Copy** under it, or ⌘C in the popup (copies the selection inside it, or everything) |
 | Close the popup | Esc, or click anywhere else |
@@ -147,7 +147,7 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
    3. A synthesized ⌘C.
 
    Steps 2 and 3 back up the clipboard first and restore it afterwards when it is safe to do so.
-3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data for single words, splits long text into pieces, and caches the last 50 results in memory.
+3. **Translation** through `TranslationService`: translates From → Into with the chosen engine, falls back to the other engine on failure, adds Google dictionary data when there is some, splits long text into pieces, and caches the last 50 results in memory.
 4. **Popup**: a non-activating floating panel placed under the selection when the app reports its position, otherwise next to the pointer.
 5. **Screen area (⌥⇧D)**: an overlay on every screen to drag the area; ScreenCaptureKit captures just that area in memory (TransPop's own windows left out); Vision's document recognizer reads it into paragraphs on the Mac; the text then goes through steps 3 and 4, with the popup under the area.
 6. **Live translation**: an `SCStream` on the area at 3 frames a second (TransPop's own windows left out, so the translation is never read back), Vision's line recognizer on each frame, translation when the same new text reads twice in a row, shown in a box over the area. Reads of captions that roll are joined into one running text, translated a few words at a time and once more when each sentence ends.
@@ -162,7 +162,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 
 - **Google** uses the unofficial endpoint of Google's own Translate browser extension (`translate-pa.googleapis.com`, with the key the extension ships with), which runs a newer model than the key-less endpoint, and falls back to the key-less `translate_a/single?client=gtx` endpoint when it fails. Both can rate-limit, change or stop working without notice, and the key is Google's, not TransPop's; personal use only. The selected text is sent to Google.
 - **Apple** uses the Translation framework with the language models macOS reports as installed. The models run on the Mac, so with them installed the text doesn't leave it. TransPop never downloads languages by itself: you get them through macOS, which asks first.
-- Dictionary data (single words) always comes from Google.
+- Dictionary data always comes from Google. With the Google engine it is part of the translation's request. With the Apple engine, only single words are sent to Google for it; longer text isn't.
 - Screen areas (⌥⇧D) are captured in memory and read on the Mac; the image is never saved or sent anywhere, only the recognized text goes to the translation engine (with Select text in screen area, only once you pick an action that needs one; Copy stays on the Mac).
 - **Live translation** uses Apple on this Mac by default, so nothing is sent. When Apple can't translate From → Into on this Mac, it asks before it starts (get the languages, or use Google for that run) and never switches engines on its own. With Google, every new text in the area is sent while it runs (one request per subtitle, about three or four per sentence of automatic captions). Frames stay in memory and are released once read. With the sensitive text check on, keys, card numbers and the like are hidden before sending and put back in the translation, without asking.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
