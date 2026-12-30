@@ -18,7 +18,7 @@ This is the `landing` branch: an orphan branch (no shared history with `main`) t
 - `assets/logo.svg` (also `favicon.svg`) is the logo: a selected "A" on white above an ink popup that answers in 文, on a yellow rounded square. Both characters are drawn strokes, not font glyphs (system fonts aren't licensed for a logo); the popup is one path, so no seam shows under its pointer. `assets/apple-touch-icon.png` is the same logo on a square, rendered at 180 px. The app icon on `main` should use the same drawing.
 - The header (sticky) and the footer sit on the `--surface` gray with a hairline, so they stand apart from the page without a new color. Yellow stays off them: the logo is a yellow square and would vanish on a yellow bar.
 - Responsive breakpoints: 900 px (tablet) and 600 px (phone). On phones the headline keeps "Press ⌥ D." on one line.
-- The header stays on one line at every width: phones hide the text links; under 400 px the Star button shows only ☆ and the count, and the header packs tighter; under 290 px the theme switch is hidden.
+- The header stays on one line at every width: under 720 px GitHub and Sponsor go (the Star button and the footer lead to the same pages); phones hide all the text links; under 400 px the Star button shows only ☆ and the count, and the header packs tighter; under 290 px the theme switch is hidden.
 
 ## Demo (hero)
 

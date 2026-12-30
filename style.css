@@ -107,7 +107,7 @@ kbd {
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 64px; }
 .brand { display: inline-flex; flex-shrink: 0; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
-.text-link { text-decoration: none; }
+.text-link { text-decoration: none; white-space: nowrap; }
 .text-link:hover { color: var(--fg); }
 
 .star { display: inline-flex; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; color: var(--fg); font-size: 13px; font-weight: 500; text-decoration: none; }
@@ -347,6 +347,12 @@ kbd {
   .grid4, .steps { grid-template-columns: repeat(2, 1fr); }
   .frow, .frow.flip { grid-template-columns: 1fr; gap: 24px; margin-bottom: 56px; }
   .frow.flip .visual { order: 0; }
+}
+
+/* All four header links need about 700 px. Below that, GitHub (the Star button goes there too)
+   and Sponsor (also in the footer) make room. */
+@media (max-width: 720px) {
+  .links .extra { display: none; }
 }
 
 /* Phone */
