@@ -304,6 +304,8 @@ kbd {
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .steps li { padding: 20px; border-radius: var(--radius); background: var(--bg); color: var(--muted); font-size: 14px; line-height: 1.5; }
 .steps li strong, .steps li code { color: var(--fg); }
+.steps li a { color: var(--fg); font-weight: 600; text-decoration: none; }
+.steps li a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .steps b { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-bottom: 12px; border-radius: 50%; background: var(--fg); color: var(--bg); }
 
 .privacy ul { max-width: 680px; margin: 0 auto; padding: 0; list-style: none; }
