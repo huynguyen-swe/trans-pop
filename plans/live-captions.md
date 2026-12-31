@@ -30,7 +30,8 @@ It complements plan 10: plan 10 reads subtitles that are on the screen, this one
    - **While it runs, the menu bar icon has a badge with an ear** (SF Symbol `ear` exists on macOS 26/27; drawn in the same top-left notch as plan 10's Bars badge, chosen from snapshots).
    - The caption box has a stop button, like plan 10's area frame.
 7. **No microphone.** Only what the Mac plays. In a call the other people's voices are played, so they get captions; the user's own voice doesn't.
-8. **No download without asking** (decided 2026-12-17, after M0 downloaded the Vietnamese and Japanese models without asking). When the spoken language's model isn't on the Mac, the start panel says so ("a few hundred MB", see "Check before the start") and downloads it only when the user agrees; nothing starts or downloads on its own. TransPop never calls `AssetInstallationRequest.downloadAndInstall()` without that answer. Models TransPop no longer needs are released (`AssetInventory.release(reservedLocale:)`), so macOS can remove them.
+8. **No download without asking** (decided 2026-12-17, after M0 downloaded the Vietnamese and Japanese models without asking). When the spoken language's model isn't on the Mac, the start panel says so ("a few hundred MB", see "Check before the start") and downloads it only when the user agrees; nothing starts or downloads on its own. TransPop never calls `AssetInstallationRequest.downloadAndInstall()` without that answer. TransPop never removes a downloaded language by itself either: the user does, in Settings (decision 9).
+9. **Downloaded speech languages can be removed in Settings** (decided 2026-12-31): a list of them, each with a **Remove** button (see "Settings").
 
 ## Speech recognition (checked 2026-12-15, M4, macOS 27)
 
@@ -84,6 +85,14 @@ The Live translation section becomes the home of both features, named **"Live tr
 - Engine (shared).
 - Show for screen areas, and Show for captions (separate settings): translation only, or translation and original.
 - Darken the area: screen areas only, labeled so.
+
+**Speech languages** (decision 9), at the end of the section:
+- One row for each speech language TransPop holds (`AssetInventory.reservedLocales`), with a **Remove** button. The list is hidden while there is none.
+- Remove lets go of the language (`AssetInventory.release(reservedLocale:)`), and macOS then removes the model. An app can't delete it itself, can't tell when the space is free, and gets no size from the API, so the text promises neither: "macOS removes the download when nothing else needs it." The next captions in that language ask to download it again if it is gone (decision 8).
+- The language captions are running in can't be removed until they stop.
+- **An app can hold 5 languages at most** (`AssetInventory.maximumReservedLocales`; 5 on this Mac). When a sixth is chosen, the start panel says so and offers the list to remove one first; TransPop doesn't choose one itself.
+- Read when Settings opens and after a Remove or a download, not on a timer (the check takes a few milliseconds).
+- Seen on this Mac: the Vietnamese and Japanese models released on 2026-12-17 were reported as not installed on 2026-12-31. How soon macOS removes one, and whether the space really comes back, wasn't measured.
 
 ## Performance and privacy
 
@@ -152,7 +161,7 @@ Test source: spoken files made with `say` (English, Vietnamese, Japanese; with p
 
 - **M0: measurements.** Done on the Mac 2026-12-16 with spoken test files (see "M0 results"); the checks with real apps listed there are left.
 - **M1: live captions.** Start panel with the check before the start, tap, recognition, translation, caption box (move, width, stop button), menu items, one-at-a-time with plan 10, the ear badge (chosen from snapshots), tests.
-- **M2: settings and docs.** Shared Settings section, DESIGN.md section, README (feature, privacy, limitations), CLAUDE.md self-test line.
+- **M2: settings and docs.** Shared Settings section with the list of speech languages (decision 9), DESIGN.md section, README (feature, privacy, limitations), CLAUDE.md self-test line.
 
 ## Left out
 
