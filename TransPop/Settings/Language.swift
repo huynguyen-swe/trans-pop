@@ -201,7 +201,7 @@ nonisolated enum LiveEngineChoice: String, CaseIterable, Sendable {
         switch self {
         case .sameAsTranslation: "Same as Translation engine"
         case .google: "Google"
-        case .apple: "Apple (on this Mac)"
+        case .apple: "Apple"
         }
     }
 }
