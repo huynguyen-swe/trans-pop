@@ -1,6 +1,6 @@
 import AppKit
 
-/// The dark fill over the inside of the live area (Settings → Live translation → Darken the area), so
+/// The dark fill over the inside of the live area (Settings → Live translation → Dark background), so
 /// the video under the translation doesn't show. It sits below the translation box and the frame.
 /// TransPop's windows are left out of capture, so the text under it is still read.
 ///

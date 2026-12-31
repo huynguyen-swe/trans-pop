@@ -32,7 +32,7 @@ final class PopupController {
     /// Called when Esc leaves "Translate to…" (back to the menu).
     var onLeaveLanguageList: (() -> Void)?
     /// Called by "Open Settings" under a settings problem.
-    var onOpenSettings: (() -> Void)?
+    var onOpenSettings: ((SettingsTab) -> Void)?
     /// Called with the text to put in place of the selection (Replace).
     var onReplace: ((String) -> Void)?
     /// Whether results offer Replace: true for selected text from the action menu or the menu
@@ -392,10 +392,10 @@ final class PopupController {
                 AppleIntelligenceModel.openSystemSettings()
             }
         }
-        if case .settingsProblem = state {
+        if case .settingsProblem(_, let tab) = state {
             return PopupLink(title: "Open Settings", symbol: "chevron.right", accessibilityLabel: "Open TransPop Settings") { [weak self] in
                 self?.close()
-                self?.onOpenSettings?()
+                self?.onOpenSettings?(tab)
             }
         }
         return nil
@@ -571,7 +571,7 @@ final class PopupController {
         case .appleIntelligenceSettings:
             AppleIntelligenceModel.openSystemSettings()
         case .transPopSettings:
-            onOpenSettings?()
+            onOpenSettings?(.grammar)
         }
     }
 

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings → Engines → Grammar and polish engine: Apple Intelligence (with its status) or a custom LLM
+/// Settings → Grammar and polish: Apple Intelligence (with its status) or a custom LLM
 /// (API URL, key, model, Test). Used by Fix grammar and Polish.
 struct GrammarEngineSettings: View {
     @Bindable var settings: AppSettings
@@ -35,7 +35,7 @@ struct GrammarEngineSettings: View {
             Button("Open System Settings…") { AppleIntelligenceModel.openSystemSettings() }
         }
         if settings.rewriteEngine == .customLLM {
-            TextField("API URL", text: $settings.customLLMURL, prompt: Text("https://api.example.com/v1"))
+            TextField("API URL", text: $settings.customLLMURL, prompt: Text(verbatim: "https://api.example.com/v1"))
             if !settings.customLLMURL.isEmpty, case .failure(let problem) = settings.customLLM.endpoint() {
                 Text(problem.message)
                     .font(.system(size: 11))

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let app = NSApplication.shared
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        app.mainMenu = MainMenu.make()
         app.run()
     }
 
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private let popup = PopupController()
     private let settingsWindow = SettingsWindowController()
+    private let settingsNavigation = SettingsNavigation()
     private lazy var updater = UpdateController(defaults: Self.updateDefaults)
     private var importantBadgeTask: Task<Void, Never>?
 
@@ -59,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAction: { [weak self] action in self?.run(action, source: "menu") },
             onSettings: { [weak self] in self?.openSettings() },
             availableUpdate: { [weak self] in self?.updater.menuUpdate?.version },
-            onUpdate: { [weak self] in self?.openSettings(revealingUpdates: true) },
+            onUpdate: { [weak self] in self?.openSettings(tab: .about) },
             onOpen: { [weak self] in self?.updater.markImportantSeen() },
             selectionState: { [textGrabber] in textGrabber.peek() },
             isLiveRunning: { [weak self] in self?.liveSession != nil },
@@ -89,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popup.onChooseLanguage = { [weak self] language in self?.translateMenuSelection(into: language) }
         popup.onLeaveLanguageList = { [weak self] in self?.returnToActionMenu() }
         popup.onReplace = { [weak self] text in self?.replaceSelection(with: text) }
-        popup.onOpenSettings = { [weak self] in self?.openSettings() }
+        popup.onOpenSettings = { [weak self] in self?.openSettings(tab: $0) }
         popup.onBack = { [weak self] in self?.goBack() }
         popup.onSensitiveChoice = { [weak self] choice in self?.chooseForSensitive(choice) }
         popup.onLiveEngineChoice = { [weak self] choice in self?.chooseLiveEngine(choice) }
@@ -289,11 +291,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
             }
         }
-        // `--selftest-settings [--update-state <name>] --snapshot <png>` opens Settings (scrolled to Updates,
-        // in that fixed state, when one is given; see UpdateController.showSample) and saves a picture of it.
+        // `--selftest-settings [--tab <name>] [--update-state <name>] [--dark] --snapshot <png>` opens Settings on that
+        // tab (About, in that fixed update state, when one is given; see UpdateController.showSample) and saves a
+        // picture of the window.
         if CommandLine.arguments.contains("--selftest-settings") {
             if let state = Self.argument(after: "--update-state") { updater.showSample(state) }
-            openSettings(revealingUpdates: Self.argument(after: "--update-state") != nil)
+            if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            let tab = Self.argument(after: "--tab").flatMap(SettingsTab.init(rawValue:))
+            openSettings(tab: tab ?? (Self.argument(after: "--update-state") != nil ? .about : nil))
             if let pathIndex = CommandLine.arguments.firstIndex(of: "--snapshot"),
                CommandLine.arguments.indices.contains(pathIndex + 1) {
                 Task { [settingsWindow] in
@@ -335,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // `--selftest-popup-state reading-slowly|screen-recording|live-download|live-unsupported|live-detect|live-vision|
-        // polish-off|polish-preparing|polish-unsupported [--dark] --snapshot <png>` shows that popup state (the live ones: plan 13's check before drawing).
+        // polish-off|polish-preparing|polish-unsupported|llm-not-set-up [--dark] --snapshot <png>` shows that popup state (the live ones: plan 13's check before drawing).
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup-state"),
            CommandLine.arguments.indices.contains(index + 1), let screen = NSScreen.main {
             if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
@@ -347,7 +352,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "polish-off": .rewriteFailure(PolishError.unavailable(.appleIntelligenceNotEnabled)),
                 "polish-preparing": .rewriteFailure(PolishError.unavailable(.modelNotReady)),
                 "polish-unsupported": .rewriteFailure(PolishError.unavailable(.deviceNotEligible)),
-                "live-vision": .settingsProblem(TextRecognitionError.unsupportedLanguage(.greek).localizedDescription),
+                "llm-not-set-up": .rewriteFailure(PolishError.service(.notConfigured)),
+                "live-vision": .settingsProblem(TextRecognitionError.unsupportedLanguage(.greek).localizedDescription, tab: .translation),
             ]
             if let state = states[CommandLine.arguments[index + 1]] {
                 popup.show(state, anchor: .pointer(CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)))
@@ -507,17 +513,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Settings
 
     /// Opening Settings re-checks Apple's language packs (they may have changed since the last check);
-    /// nothing is checked at launch.
-    private func openSettings(revealingUpdates: Bool = false) {
+    /// nothing is checked at launch. Without a tab, the one open last.
+    private func openSettings(tab: SettingsTab? = nil) {
         apple.invalidateAvailability()
-        if revealingUpdates { updater.reveal() }
+        if let tab { settingsNavigation.tab = tab }
         settingsWindow.show(SettingsView(
             settings: settings,
+            navigation: settingsNavigation,
             updater: updater,
             apple: apple,
             onShortcutChange: { [weak self] action, shortcut in self?.changeShortcut(action, to: shortcut) },
             onShortcutRecording: { [weak self] recording in self?.pauseHotKey(recording) }
-        ))
+        ), navigation: settingsNavigation)
     }
 
     /// Registers `shortcut` for `action`; on failure keeps the current one. Returns an error message for Settings.
@@ -1013,7 +1020,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             languages = try TextRecognizer.recognitionLanguages(for: settings.preferences, supported: TextRecognizer.supportedLanguages)
         } catch {
             // Fixed with "Translate from" in Settings, so the popup offers Open Settings (plan 13, decision 4).
-            popup.show(.settingsProblem(error.localizedDescription), anchor: .pointer(NSEvent.mouseLocation))
+            popup.show(.settingsProblem(error.localizedDescription, tab: .translation), anchor: .pointer(NSEvent.mouseLocation))
             return
         }
         // Before drawing: can the live engine translate From → Into here? Only Apple can be

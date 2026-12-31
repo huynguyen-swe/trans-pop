@@ -84,7 +84,7 @@ Plan 13's milestone 2, moved here 2026-12-26 when that plan was closed. Live tra
 The Live translation section becomes the home of both features, named **"Live translation and captions"** (decided 2026-12-27):
 - Engine (shared).
 - Show for screen areas, and Show for captions (separate settings): translation only, or translation and original.
-- Darken the area: screen areas only, labeled so.
+- Dark background ("Darken the area" until plan 18): screen areas only, labeled so.
 
 **Speech languages** (decision 9), at the end of the section:
 - One row for each speech language TransPop holds (`AssetInventory.reservedLocales`), with a **Remove** button. The list is hidden while there is none.

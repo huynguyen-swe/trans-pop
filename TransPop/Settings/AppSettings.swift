@@ -78,7 +78,7 @@ final class AppSettings {
     var liveDarkensArea: Bool {
         didSet { defaults.set(liveDarkensArea, forKey: Key.liveDarkensArea) }
     }
-    /// How much of the video shows through the darkened area: 0 is solid black (the default).
+    /// How much of the video shows through the dark background: 0 is solid black (the default).
     var liveFillTransparency: Double {
         didSet { defaults.set(liveFillTransparency, forKey: Key.liveFillTransparency) }
     }

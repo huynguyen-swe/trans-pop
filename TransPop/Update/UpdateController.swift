@@ -16,7 +16,7 @@ nonisolated enum UpdateSchedule {
 }
 
 /// Checks for updates and installs them on Update Now (see `plans/auto-update.md`). Everything shows in
-/// Settings → Updates, plus one menu bar menu item while an update is known; nothing pops up.
+/// Settings → About → Updates, plus one menu bar menu item while an update is known; nothing pops up.
 @Observable
 final class UpdateController {
     enum Activity: Equatable {
@@ -47,8 +47,6 @@ final class UpdateController {
     /// check found it in Settings). The arrow shows once per version.
     private(set) var importantSeenVersion: AppVersion?
     private(set) var installAvailability: InstallAvailability
-    /// Bumped to make Settings scroll to its Updates section.
-    private(set) var revealRequest = 0
     let currentVersion: AppVersion
 
     /// "Check for updates automatically" (on by default).
@@ -224,11 +222,6 @@ final class UpdateController {
         defaults.set(knownUpdate.version.description, forKey: Key.skipped)
         setKnownUpdate(nil)
         if !activity.isBusy { activity = .idle }
-    }
-
-    /// The menu bar item: Settings scrolls to the Updates section.
-    func reveal() {
-        revealRequest += 1
     }
 
     // MARK: - Install
