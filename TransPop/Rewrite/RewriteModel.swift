@@ -37,7 +37,7 @@ nonisolated enum ServiceIssue: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .notConfigured: "Add the custom LLM's API URL and model in Settings."
+        case .notConfigured: "In Settings, add the custom LLM's API URL and model, or choose another engine."
         case .invalidURL(let problem): problem.message
         case .keyRefused: "The API key was refused."
         case .notFound: "Check the API URL and model."

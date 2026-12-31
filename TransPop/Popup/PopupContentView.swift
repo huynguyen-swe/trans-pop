@@ -24,8 +24,8 @@ enum PopupState: Equatable {
     /// Live translation's engine can't translate the pair here: what is missing and the choices (plan 13).
     case liveEngine(LiveEnginePrompt)
     /// A problem fixed in TransPop's Settings (a custom LLM setting, no Apple Intelligence on this Mac, a "Translate from" language
-    /// that can't be read from the screen), shown with an "Open Settings" link.
-    case settingsProblem(String)
+    /// that can't be read from the screen), shown with an "Open Settings" link that opens that tab.
+    case settingsProblem(String, tab: SettingsTab)
     /// Apple Intelligence is turned off and the action can't do without it (Polish), shown with a link
     /// that opens System Settings.
     case appleIntelligenceOff(String)
@@ -48,7 +48,7 @@ enum PopupState: Equatable {
         case .sensitive(let prompt): prompt.title
         case .liveEngine(let prompt): prompt.title
         case .readText(let text, _): text
-        case .settingsProblem(let text): text
+        case .settingsProblem(let text, _): text
         case .appleIntelligenceOff(let text): text
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
@@ -60,9 +60,9 @@ enum PopupState: Equatable {
     /// Why Fix grammar or Polish failed, with a link to where the user can fix it, if there is one.
     static func rewriteFailure(_ error: Error) -> PopupState {
         let text = error.localizedDescription
-        if case .service? = error as? GrammarFixError { return .settingsProblem(text) }
+        if case .service? = error as? GrammarFixError { return .settingsProblem(text, tab: .grammar) }
         return switch error as? PolishError {
-        case .service, .unavailable(.deviceNotEligible): .settingsProblem(text)
+        case .service, .unavailable(.deviceNotEligible): .settingsProblem(text, tab: .grammar)
         case .unavailable(.appleIntelligenceNotEnabled): .appleIntelligenceOff(text)
         default: .message(text)
         }
@@ -446,7 +446,20 @@ final class PopupContentView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             background.layer?.borderColor = NSColor.separatorColor.cgColor
         }
+        usePlainAppearance()
+    }
+
+    /// The first time: no change is reported for the appearance the popup starts with.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        usePlainAppearance()
+    }
+
+    /// Text views on the material get a vibrant appearance but don't draw vibrant: gray text came out
+    /// unreadable over windows of the opposite shade (reported 2026-12-31). See DESIGN.md → "Colors on the material".
+    private func usePlainAppearance() {
         dictionaryText.appearance = effectiveAppearance
+        textView.appearance = effectiveAppearance
     }
 
     // MARK: - Private

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings → Updates: the automatic-check toggle, the status line with Check for Updates, and a known
+/// Settings → About → Updates: the automatic-check toggle, the status line with Check for Updates, and a known
 /// update with Update Now and Skip This Version (see `plans/auto-update.md` → "UI").
 struct UpdateSettings: View {
     @Bindable var updater: UpdateController

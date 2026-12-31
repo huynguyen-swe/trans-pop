@@ -55,7 +55,12 @@ struct PolishServiceTests {
         #expect(PopupState.rewriteFailure(PolishError.unavailable(.modelNotReady))
             == .message("Apple Intelligence is still getting ready. Try again later."))
         #expect(PopupState.rewriteFailure(PolishError.unavailable(.deviceNotEligible))
-            == .settingsProblem("This Mac doesn't support Apple Intelligence. To polish text, choose Custom LLM in Settings."))
+            == .settingsProblem("This Mac doesn't support Apple Intelligence. To polish text, choose Custom LLM in Settings.", tab: .grammar))
+        #expect(PopupState.rewriteFailure(PolishError.service(.notConfigured))
+            == .settingsProblem("In Settings, add the custom LLM's API URL and model, or choose another engine.", tab: .grammar))
+        guard case .settingsProblem(_, .grammar) = PopupState.rewriteFailure(GrammarFixError.service(.invalidURL(.plainHTTP))) else {
+            Issue.record("custom LLM problem: expected the Grammar and polish tab"); return
+        }
         #expect(PopupState.rewriteFailure(PolishError.failed) == .message("Couldn't polish this text."))
     }
 

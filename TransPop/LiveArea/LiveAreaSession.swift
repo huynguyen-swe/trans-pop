@@ -14,7 +14,7 @@ final class LiveAreaSession {
     private let fillOpacity: () -> Double?
     /// Follows the fill's settings, so a change shows at once.
     private var fillUpdates: Task<Void, Never>?
-    /// The dark fill over the area (Darken the area), while that setting is on.
+    /// The dark fill over the area (Dark background), while that setting is on.
     private var fill: LiveAreaFill?
     /// Whether the pointer is over the area or its frame, which clears the fill.
     private var pointerIsNear = false
@@ -33,8 +33,8 @@ final class LiveAreaSession {
     /// - Parameters:
     ///   - languages: What to read, from "Translate from" (`TextRecognizer.recognitionLanguages`).
     ///   - translator: Translates one text with the user's settings.
-    ///   - display: The "Show" setting, read for each new text.
-    ///   - fillOpacity: How opaque the dark fill is ("Darken the area", "Transparency"), nil for none.
+    ///   - display: The "Text to show" setting, read for each new text.
+    ///   - fillOpacity: How opaque the dark fill is ("Dark background", "Background transparency"), nil for none.
     init(area: CGRect, languages: [Locale.Language]?, translator: LiveTranslator,
          display: @escaping () -> LiveDisplay, fillOpacity: @escaping () -> Double?) {
         frame = LiveAreaFrame(area: area)

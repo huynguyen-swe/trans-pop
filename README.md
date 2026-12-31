@@ -103,7 +103,7 @@ Then set `DEVELOPMENT_TEAM` in `Config/Signing.local.xcconfig` to your team ID (
 - **Accessibility** (⌥D): on first use, choose **Grant Accessibility access…** in the menu bar menu (or **Open System Settings** in the popup) and enable TransPop in System Settings → Privacy & Security → Accessibility. On macOS 27 this permission is called **Device Control and Data Access**, and the menu item and Settings use that name.
 - **Screen Recording** (screen areas only): asked the first time you read a screen area (⌥⇧D, Select text in screen area, live translation). Enable TransPop in System Settings → Privacy & Security → Screen & System Audio Recording; macOS may ask you to quit and reopen TransPop. After that first time the menu shows **Grant Screen Recording access…** while it's missing. The first capture may also show a macOS alert saying TransPop wants to "bypass the system private window picker". macOS shows it for every app that captures the screen directly; either button is fine once Screen Recording is on, and it may come back later. TransPop never records audio.
 
-Settings → Permissions shows both, each with a button that opens its pane.
+Settings → General → Permissions shows both, each with a button that opens its pane.
 
 ## Usage
 
@@ -125,16 +125,22 @@ Settings → Permissions shows both, each with a button that opens its pane.
 
 In the menu bar menu, Translate selection, Fix grammar and Polish are dimmed under "No text selected" when the app in front has nothing selected. TransPop checks this without touching the clipboard; in apps that don't tell (some Chromium and Electron apps) the items stay available.
 
-Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar and polish engine (Apple Intelligence or a custom LLM), live translation (engine, whether the box shows the original too, and whether the area is darkened so the original under the translation doesn't show; it clears while the pointer is over it, and how transparent it is can be set), launch at login, updates, permissions.
+Settings has five tabs:
+
+- **General**: shortcuts, launch at login, the check for sensitive text, permissions.
+- **Translation**: Translate from / into (searchable), translation engine, fallback, dictionary engine.
+- **Grammar and polish**: Apple Intelligence or a custom LLM.
+- **Live translation**: engine, whether the box shows the original too, and whether the area is darkened so the original under the translation doesn't show; it clears while the pointer is over it, and how transparent it is can be set.
+- **About**: version, updates, support, quit.
 
 **Live translation** reads the area three times a second on the Mac and translates only when the text changes (the same text on two frames in a row), so the translation shows about 0.8 s after a subtitle appears. Subtitles that write themselves word by word, such as automatic captions, are translated as they are written: the box keeps four lines, finished sentences stay as they are, and only the last one can still change. It uses about a fifth of one core while it runs (MacBook Air M4) and almost nothing while the video is paused. Set **Translate from** to the video's language: very short lines like "Americano" can be taken for another language on Detect language. While it runs, the menu bar icon has a badge with bars on its left.
 
-**Updates**: about once a week TransPop checks GitHub for a new release (Settings → Updates → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **TransPop ‹version› is available** with an **Update in Settings** chip, and Settings offers **Update Now** or **Skip This Version**. When a release is one you shouldn't miss, the menu bar icon also gets a small badge with an arrow. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
+**Updates**: about once a week TransPop checks GitHub for a new release (Settings → About → Check for updates automatically turns this off; Check for Updates checks now). When one is out, the menu bar menu shows **TransPop ‹version› is available** with an **Update in Settings** chip, and Settings offers **Update Now** or **Skip This Version**. When a release is one you shouldn't miss, the menu bar icon also gets a small badge with an arrow. Nothing installs until you click Update Now: TransPop then downloads the release, checks that it is signed with the same certificate as your copy, replaces itself and relaunches, keeping its permissions. If TransPop can't replace itself (it isn't in a folder you can write, or it was opened from the disk image), Settings offers **Download ↗** instead.
 
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary, and grammar and polish engines, fallback, live translation, privacy, launch at login, updates, permissions, support">
+  <img src="docs/images/settings.png" width="640" alt="TransPop Settings window: a sidebar with General, Translation, Grammar and polish, Live translation and About, with Translation open: Translate from and into, translation engine, fallback, dictionary engine">
 </p>
 </details>
 
@@ -167,7 +173,7 @@ The full design, decisions and measurements are in [DESIGN.md](DESIGN.md).
 - **Live translation** uses Apple on this Mac by default, so nothing is sent. When Apple can't translate From → Into on this Mac, it asks before it starts (get the languages, or use Google for that run) and never switches engines on its own. With Google, every new text in the area is sent while it runs (one request per subtitle, about three or four per sentence of automatic captions). Frames stay in memory and are released once read. With the sensitive text check on, keys, card numbers and the like are hidden before sending and put back in the translation, without asking.
 - Pronunciation uses Google's voice (the word is sent to Google); without a connection it falls back to the macOS system voice, offline.
 - **Fix grammar and polish** with Apple Intelligence (the default) run on the Mac; nothing is sent. With a **custom LLM**, the text goes to the server you set, and only there; the API key is kept in the Keychain.
-- **Sensitive text**: with the check on (Settings → Privacy, on by default), text that contains a key, a sign-in token, a card number or a password copied from a password manager isn't sent until you choose. "On this Mac" uses Apple Translation or Apple Intelligence; "Hide it" sends the text with those parts replaced by placeholders. Results of such text aren't cached, never fall back to the other engine, and say where they were processed. Passwords written as plain words ("password: …") and keys with no published format aren't detected.
+- **Sensitive text**: with the check on (Settings → General → Privacy, on by default), text that contains a key, a sign-in token, a card number or a password copied from a password manager isn't sent until you choose. "On this Mac" uses Apple Translation or Apple Intelligence; "Hide it" sends the text with those parts replaced by placeholders. Results of such text aren't cached, never fall back to the other engine, and say where they were processed. Passwords written as plain words ("password: …") and keys with no published format aren't detected.
 - **Updates**: about once a week (unless you turn it off) and when you click Check for Updates, TransPop asks GitHub's API for the latest release. GitHub sees your IP and TransPop's version, nothing else. The update itself is downloaded from GitHub only after you click Update Now.
 
 ## Project layout

@@ -10,7 +10,7 @@ struct LiveTranslator {
     var translateUncached: @MainActor (String) async throws -> String
     /// Whether that engine sends text off the Mac (Google). Apple doesn't, so its text needs no hiding.
     var sendsOffMac: @MainActor () async -> Bool
-    /// Settings → Privacy → Check for sensitive text before sending.
+    /// Settings → General → Privacy → Ask before translating sensitive text online.
     var checksSensitiveText: @MainActor () -> Bool
 }
 
@@ -56,7 +56,7 @@ final class LiveTextFollower {
 
     /// - Parameters:
     ///   - translator: Translates one text with the user's settings.
-    ///   - display: The "Show" setting, read for each new text.
+    ///   - display: The "Text to show" setting, read for each new text.
     ///   - lingering: How long the last sentences of rolling text stay once the captions are gone: a
     ///     sentence is only translated when it has ended, which is often just before they go.
     init(translator: LiveTranslator, display: @escaping () -> LiveDisplay, lingering: Duration = .seconds(3)) {
