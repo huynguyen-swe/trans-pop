@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which model fixes grammar and polishes (Settings → Engines → Grammar engine).
+/// Which model fixes grammar and polishes (Settings → Engines → Grammar and polish engine).
 nonisolated enum RewriteEngineKind: String, CaseIterable, Sendable {
     case appleIntelligence
     case customLLM

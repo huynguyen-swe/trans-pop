@@ -386,6 +386,12 @@ final class PopupController {
                 self?.onBack?()
             }
         }
+        if case .appleIntelligenceOff = state {
+            return PopupLink(title: "Open System Settings", symbol: "arrow.up.forward", accessibilityLabel: "Open Apple Intelligence settings") { [weak self] in
+                self?.close()
+                AppleIntelligenceModel.openSystemSettings()
+            }
+        }
         if case .settingsProblem = state {
             return PopupLink(title: "Open Settings", symbol: "chevron.right", accessibilityLabel: "Open TransPop Settings") { [weak self] in
                 self?.close()
@@ -563,9 +569,9 @@ final class PopupController {
         close()
         switch link {
         case .appleIntelligenceSettings:
-            if let url = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension") {
-                NSWorkspace.shared.open(url)
-            }
+            AppleIntelligenceModel.openSystemSettings()
+        case .transPopSettings:
+            onOpenSettings?()
         }
     }
 

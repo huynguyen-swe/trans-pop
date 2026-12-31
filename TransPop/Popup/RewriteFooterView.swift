@@ -67,7 +67,7 @@ struct RewriteFooterView: View {
                         Button { onNoteLink(link) } label: {
                             HStack(spacing: 3) {
                                 Text(Self.title(for: link))
-                                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
+                                Image(systemName: Self.symbol(for: link)).font(.system(size: 9, weight: .semibold))
                             }
                         }
                         .buttonStyle(.link)
@@ -83,6 +83,15 @@ struct RewriteFooterView: View {
     static func title(for link: RewritePresentation.NoteLink) -> String {
         switch link {
         case .appleIntelligenceSettings: "Open System Settings"
+        case .transPopSettings: "Open Settings"
+        }
+    }
+
+    /// An arrow out of the app, or a chevron for TransPop's own window.
+    static func symbol(for link: RewritePresentation.NoteLink) -> String {
+        switch link {
+        case .appleIntelligenceSettings: "arrow.up.forward"
+        case .transPopSettings: "chevron.right"
         }
     }
 

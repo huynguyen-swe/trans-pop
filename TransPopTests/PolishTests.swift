@@ -48,6 +48,17 @@ struct PolishServiceTests {
         }
     }
 
+    @Test func withoutAppleIntelligenceThePopupSaysWhatToDo() {
+        guard case .appleIntelligenceOff = PopupState.rewriteFailure(PolishError.unavailable(.appleIntelligenceNotEnabled)) else {
+            Issue.record("turned off: expected the System Settings link"); return
+        }
+        #expect(PopupState.rewriteFailure(PolishError.unavailable(.modelNotReady))
+            == .message("Apple Intelligence is still getting ready. Try again later."))
+        #expect(PopupState.rewriteFailure(PolishError.unavailable(.deviceNotEligible))
+            == .settingsProblem("This Mac doesn't support Apple Intelligence. To polish text, choose Custom LLM in Settings."))
+        #expect(PopupState.rewriteFailure(PolishError.failed) == .message("Couldn't polish this text."))
+    }
+
     @Test func guardrailIsAnError() async {
         let model = StubRewriteModel { _ in throw RewriteModelError.guardrailViolation }
         await #expect(throws: PolishError.guardrailViolation) {

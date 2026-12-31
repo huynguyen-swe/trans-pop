@@ -23,9 +23,12 @@ enum PopupState: Equatable {
     case sensitive(SensitivePrompt)
     /// Live translation's engine can't translate the pair here: what is missing and the choices (plan 13).
     case liveEngine(LiveEnginePrompt)
-    /// A problem fixed in TransPop's Settings (a custom LLM setting, a "Translate from" language
+    /// A problem fixed in TransPop's Settings (a custom LLM setting, no Apple Intelligence on this Mac, a "Translate from" language
     /// that can't be read from the screen), shown with an "Open Settings" link.
     case settingsProblem(String)
+    /// Apple Intelligence is turned off and the action can't do without it (Polish), shown with a link
+    /// that opens System Settings.
+    case appleIntelligenceOff(String)
     case message(String)
     /// Selected text can't be read without Accessibility access; shown with a button that opens System Settings.
     case accessibilityNeeded
@@ -46,10 +49,22 @@ enum PopupState: Equatable {
         case .liveEngine(let prompt): prompt.title
         case .readText(let text, _): text
         case .settingsProblem(let text): text
+        case .appleIntelligenceOff(let text): text
         case .message(let text): text
         case .accessibilityNeeded: "TransPop needs \(AccessibilityPermission.accessPhrase()) to read the selected text."
         case .screenRecordingNeeded:
             "TransPop needs Screen Recording access to read text in a screen area. If you just turned it on, quit and reopen TransPop."
+        }
+    }
+
+    /// Why Fix grammar or Polish failed, with a link to where the user can fix it, if there is one.
+    static func rewriteFailure(_ error: Error) -> PopupState {
+        let text = error.localizedDescription
+        if case .service? = error as? GrammarFixError { return .settingsProblem(text) }
+        return switch error as? PolishError {
+        case .service, .unavailable(.deviceNotEligible): .settingsProblem(text)
+        case .unavailable(.appleIntelligenceNotEnabled): .appleIntelligenceOff(text)
+        default: .message(text)
         }
     }
 

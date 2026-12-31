@@ -5,7 +5,8 @@ import Foundation
 /// so the layout can be checked without a model or a selection.
 enum RewritePopupSamples {
     static let names = [
-        "fix", "no-mistakes", "spelling-only", "could-not-fix", "vietnamese", "japanese",
+        "fix", "no-mistakes", "spelling-only", "spelling-only-preparing", "spelling-only-unsupported",
+        "could-not-fix", "vietnamese", "japanese",
         "polish", "polish-changes", "nothing-to-polish", "checking", "polishing", "long",
         "translation", "translation-word", "short", "short-translation", "message",
     ]
@@ -31,6 +32,12 @@ enum RewritePopupSamples {
         case "spelling-only":
             return fix("I forgot my bok and I was very sadd.", "I forgot my book and I was very sad.",
                        engine: .spellingOnly, note: .modelUnavailable(.appleIntelligenceNotEnabled))
+        case "spelling-only-preparing":
+            return fix("I forgot my bok and I was very sadd.", "I forgot my book and I was very sad.",
+                       engine: .spellingOnly, note: .modelUnavailable(.modelNotReady))
+        case "spelling-only-unsupported":
+            return fix("I forgot my bok and I was very sadd.", "I forgot my book and I was very sad.",
+                       engine: .spellingOnly, note: .modelUnavailable(.deviceNotEligible))
         case "could-not-fix":
             return fix("what is the capital of france", "what is the capital of france",
                        engine: .spellingOnly, note: .couldNotFix)
