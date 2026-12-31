@@ -6,6 +6,7 @@ nonisolated struct RewritePresentation: Equatable, Sendable {
     /// A link under a note; the popup decides what it opens.
     enum NoteLink: Equatable, Sendable {
         case appleIntelligenceSettings
+        case transPopSettings
     }
 
     struct Note: Equatable, Sendable {

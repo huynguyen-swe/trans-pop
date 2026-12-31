@@ -30,9 +30,9 @@ nonisolated enum PolishError: LocalizedError, Equatable, Sendable {
         case .unavailable(.appleIntelligenceNotEnabled):
             "Polish needs Apple Intelligence. Turn it on, or use a custom LLM."
         case .unavailable(.modelNotReady):
-            "Polish needs Apple Intelligence, which is still getting ready."
+            "Apple Intelligence is still getting ready. Try again later."
         case .unavailable(.deviceNotEligible):
-            "Polish needs Apple Intelligence, which this Mac doesn't support."
+            "This Mac doesn't support Apple Intelligence. To polish text, choose Custom LLM in Settings."
         case .notSupported(let language):
             "Polish isn't available for \(language.displayName)."
         case .guardrailViolation:

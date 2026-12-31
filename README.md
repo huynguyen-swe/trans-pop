@@ -37,7 +37,7 @@ A small macOS menu bar app: select text in any app, press **⌥D**, and a popup 
 
 ## Download
 
-**[Download TransPop.dmg](https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huynguyen-swe/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later. Intel Macs have no Apple Intelligence: there, Fix grammar checks spelling only and Polish needs your own LLM service (Settings → Grammar engine → Custom LLM).
+**[Download TransPop.dmg](https://github.com/huynguyen-swe/trans-pop/releases/latest/download/TransPop.dmg)** from the [latest release](https://github.com/huynguyen-swe/trans-pop/releases/latest). Universal app (Apple silicon and Intel), macOS 26 or later. Intel Macs have no Apple Intelligence: there, Fix grammar checks spelling only and Polish needs your own LLM service (Settings → Grammar and polish engine → Custom LLM).
 
 1. Open `TransPop.dmg` and drag **TransPop** onto **Applications**.
 2. Open TransPop from Applications. The app is signed with the project's own certificate (no Apple developer account) and isn't notarized, so the first time macOS blocks it: go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -d com.apple.quarantine /Applications/TransPop.app`).
@@ -125,7 +125,7 @@ Settings → Permissions shows both, each with a button that opens its pane.
 
 In the menu bar menu, Translate selection, Fix grammar and Polish are dimmed under "No text selected" when the app in front has nothing selected. TransPop checks this without touching the clipboard; in apps that don't tell (some Chromium and Electron apps) the items stay available.
 
-Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar engine (Apple Intelligence or a custom LLM), live translation (engine, whether the box shows the original too, and whether the area is darkened so the original under the translation doesn't show; it clears while the pointer is over it, and how transparent it is can be set), launch at login, updates, permissions.
+Settings: shortcuts, Translate from / into (searchable), translation engine, dictionary engine, fallback, grammar and polish engine (Apple Intelligence or a custom LLM), live translation (engine, whether the box shows the original too, and whether the area is darkened so the original under the translation doesn't show; it clears while the pointer is over it, and how transparent it is can be set), launch at login, updates, permissions.
 
 **Live translation** reads the area three times a second on the Mac and translates only when the text changes (the same text on two frames in a row), so the translation shows about 0.8 s after a subtitle appears. Subtitles that write themselves word by word, such as automatic captions, are translated as they are written: the box keeps four lines, finished sentences stay as they are, and only the last one can still change. It uses about a fifth of one core while it runs (MacBook Air M4) and almost nothing while the video is paused. Set **Translate from** to the video's language: very short lines like "Americano" can be taken for another language on Detect language. While it runs, the menu bar icon has a badge with bars on its left.
 
@@ -134,7 +134,7 @@ Settings: shortcuts, Translate from / into (searchable), translation engine, dic
 <details>
 <summary>Settings window</summary>
 <p align="center">
-  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary and grammar engines, fallback, live translation, privacy, launch at login, updates, permissions, support">
+  <img src="docs/images/settings.png" width="420" alt="TransPop Settings window: shortcuts, Translate from and into, translation, dictionary, and grammar and polish engines, fallback, live translation, privacy, launch at login, updates, permissions, support">
 </p>
 </details>
 

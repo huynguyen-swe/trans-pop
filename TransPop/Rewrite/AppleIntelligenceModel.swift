@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import FoundationModels
 
 /// The on-device Apple Intelligence model (Foundation Models). One session per request, so no
@@ -14,6 +14,13 @@ struct AppleIntelligenceModel: RewriteModel {
     }
 
     private let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+
+    /// System Settings → Apple Intelligence & Siri, where the user turns it on. Apps can't turn it on or
+    /// download its model.
+    static func openSystemSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     var capacity: ModelCapacity { .appleIntelligence }
 

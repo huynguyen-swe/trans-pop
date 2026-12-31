@@ -82,8 +82,17 @@ struct RewritePresentationTests {
             input: "bok", text: "book", engine: .spellingOnly, note: .modelUnavailable(.appleIntelligenceNotEnabled)))
         #expect(presentation.note?.link == .appleIntelligenceSettings)
         #expect(GrammarFixPresentation.note(.modelUnavailable(.modelNotReady)).link == nil)
+        #expect(GrammarFixPresentation.note(.modelUnavailable(.modelNotReady)).text.hasSuffix("Try again later."))
         #expect(GrammarFixPresentation.make(GrammarFixResult(input: "ok", text: "ok", engine: .spellingOnly, note: .couldNotFix))
             .noChangesMessage == "No spelling mistakes found.")
+    }
+
+    @Test func aMacWithoutAppleIntelligenceIsPointedToTheCustomLLM() {
+        let note = GrammarFixPresentation.note(.modelUnavailable(.deviceNotEligible))
+        #expect(note.text.contains("choose Custom LLM") && note.link == .transPopSettings)
+        // Sensitive text kept on the Mac while the custom LLM is the engine: nothing to choose.
+        let kept = GrammarFixPresentation.note(.modelUnavailable(.deviceNotEligible), customLLMChosen: true)
+        #expect(!kept.text.contains("Custom LLM") && kept.link == nil)
     }
 
     @Test func polishStartsCleanAndToggles() {

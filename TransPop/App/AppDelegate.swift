@@ -334,8 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // `--selftest-popup-state reading-slowly|screen-recording|live-download|live-unsupported|live-detect|live-vision
-        // [--dark] --snapshot <png>` shows that popup state (the live ones: plan 13's check before drawing).
+        // `--selftest-popup-state reading-slowly|screen-recording|live-download|live-unsupported|live-detect|live-vision|
+        // polish-off|polish-preparing|polish-unsupported [--dark] --snapshot <png>` shows that popup state (the live ones: plan 13's check before drawing).
         if let index = CommandLine.arguments.firstIndex(of: "--selftest-popup-state"),
            CommandLine.arguments.indices.contains(index + 1), let screen = NSScreen.main {
             if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
@@ -344,6 +344,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "live-download": .liveEngine(LiveEnginePrompt(source: .japanese, target: .vietnamese, canDownload: true)),
                 "live-unsupported": .liveEngine(LiveEnginePrompt(source: .khmer, target: .vietnamese, canDownload: false)),
                 "live-detect": .liveEngine(LiveEnginePrompt(source: nil, target: .vietnamese, canDownload: true)),
+                "polish-off": .rewriteFailure(PolishError.unavailable(.appleIntelligenceNotEnabled)),
+                "polish-preparing": .rewriteFailure(PolishError.unavailable(.modelNotReady)),
+                "polish-unsupported": .rewriteFailure(PolishError.unavailable(.deviceNotEligible)),
                 "live-vision": .settingsProblem(TextRecognitionError.unsupportedLanguage(.greek).localizedDescription),
             ]
             if let state = states[CommandLine.arguments[index + 1]] {
@@ -1303,7 +1306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     var result = try await grammarFix.fix(sent, route: route)
                     result.input = try restore(result.input)
                     result.text = try restore(result.text)
-                    presentation = GrammarFixPresentation.make(result)
+                    presentation = GrammarFixPresentation.make(result, customLLMChosen: grammarFix.usesCustomLLM)
                     label = switch result.engine {
                     case .appleIntelligence: ProcessedByLabel.appleIntelligence()
                     case .spellingOnly: ProcessedByLabel.spellingOnly()
@@ -1320,7 +1323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trace.add("Failed: \(error.localizedDescription)")
             let reason = error.localizedDescription
             guard let prompt = pending.prompt else {
-                popup.update(Self.isSettingsProblem(error) ? .settingsProblem(error.localizedDescription) : .message(error.localizedDescription))
+                popup.update(.rewriteFailure(error))
                 return
             }
             var retry = pending
@@ -1377,15 +1380,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             trace.discard()
         } catch {
             trace.add("Failed: \(error.localizedDescription)")
-            popup.update(Self.isSettingsProblem(error) ? .settingsProblem(error.localizedDescription) : .message(error.localizedDescription))
+            popup.update(.rewriteFailure(error))
         }
-    }
-
-    /// A custom LLM settings problem: shown with a link to Settings.
-    private static func isSettingsProblem(_ error: Error) -> Bool {
-        if case .service? = error as? GrammarFixError { return true }
-        if case .service? = error as? PolishError { return true }
-        return false
     }
 
     /// Translates text that is already in the open popup's loading state, and shows the result.

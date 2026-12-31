@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings → Engines → Grammar engine: Apple Intelligence (with its status) or a custom LLM
+/// Settings → Engines → Grammar and polish engine: Apple Intelligence (with its status) or a custom LLM
 /// (API URL, key, model, Test). Used by Fix grammar and Polish.
 struct GrammarEngineSettings: View {
     @Bindable var settings: AppSettings
@@ -10,7 +10,8 @@ struct GrammarEngineSettings: View {
     @State private var testResult: TestResult?
     @State private var isTesting = false
 
-    private static let appleIntelligenceSettingsURL = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")!
+    /// Read when Settings opens and when TransPop becomes active again, as after a visit to System Settings.
+    @State private var unavailability = Self.readUnavailability()
 
     enum TestResult: Equatable {
         case connected
@@ -23,12 +24,15 @@ struct GrammarEngineSettings: View {
                 Text(engine.displayName).tag(engine)
             }
         } label: {
-            Text("Grammar engine")
+            Text("Grammar and polish engine")
             Text(engineNote)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            unavailability = Self.readUnavailability()
+        }
         if settings.rewriteEngine == .appleIntelligence,
-           AppleIntelligenceModel().unavailability == .appleIntelligenceNotEnabled {
-            Button("Open System Settings…") { NSWorkspace.shared.open(Self.appleIntelligenceSettingsURL) }
+           unavailability == .appleIntelligenceNotEnabled {
+            Button("Open System Settings…") { AppleIntelligenceModel.openSystemSettings() }
         }
         if settings.rewriteEngine == .customLLM {
             TextField("API URL", text: $settings.customLLMURL, prompt: Text("https://api.example.com/v1"))
@@ -62,13 +66,38 @@ struct GrammarEngineSettings: View {
         case .customLLM:
             return "Text you fix or polish is sent to this server."
         case .appleIntelligence:
-            switch AppleIntelligenceModel().unavailability {
-            case nil: return "On this Mac; nothing is sent over the network."
-            case .appleIntelligenceNotEnabled?: return "Turned off: only spelling is checked."
-            case .modelNotReady?: return "Getting ready: only spelling is checked for now."
-            case .deviceNotEligible?: return "Not supported on this Mac: only spelling is checked."
+            return Self.appleIntelligenceNote(unavailability)
+        }
+    }
+
+    static func appleIntelligenceNote(_ unavailability: ModelUnavailability?) -> String {
+        switch unavailability {
+        case nil:
+            "On this Mac; nothing is sent over the network."
+        case .appleIntelligenceNotEnabled?:
+            "Apple Intelligence is turned off. Fix grammar only checks spelling, and Polish isn't available."
+        case .modelNotReady?:
+            "Apple Intelligence is still getting ready. Until then, Fix grammar only checks spelling, and Polish isn't available."
+        case .deviceNotEligible?:
+            "This Mac doesn't support Apple Intelligence. To fix grammar and polish text, choose Custom LLM."
+        }
+    }
+
+    /// `--selftest-settings --apple-intelligence off|preparing|unsupported` shows that state instead of the Mac's.
+    private static func readUnavailability() -> ModelUnavailability? {
+        #if DEBUG
+        let arguments = CommandLine.arguments
+        if arguments.contains("--selftest-settings"), let index = arguments.firstIndex(of: "--apple-intelligence"),
+           arguments.indices.contains(index + 1) {
+            switch arguments[index + 1] {
+            case "off": return .appleIntelligenceNotEnabled
+            case "preparing": return .modelNotReady
+            case "unsupported": return .deviceNotEligible
+            default: break
             }
         }
+        #endif
+        return AppleIntelligenceModel().unavailability
     }
 
     init(settings: AppSettings) {
